@@ -21,7 +21,7 @@ export { compareLineage, compareOverloads, createSchemaDocResolver, deriveCarbon
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_SCHEMA_ROOT = path.resolve(HERE, "..", "schema");
 
-// Full @type.* kind list from runtime/src/global/blueexposure/type.js (excluding class-level `define`).
+// Full @type.* kind list from runtime/src/blue/exposure/type.js (excluding class-level `define`).
 export const KNOWN_TYPE_KINDS = new Set([
     "array", "boolean", "color", "expression", "float32", "float64",
     "int8", "int16", "int32", "int64", "list", "mat3", "mat4", "map",
