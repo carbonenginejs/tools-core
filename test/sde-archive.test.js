@@ -348,6 +348,21 @@ test("SDE preparation CLI documents its exact-build cache artifact", () =>
     );
 });
 
+test("SDE build CLI answers --help with its options", () =>
+{
+    const result = spawnSync(process.execPath, [ "bin/cjs-sde-build.js", "--help" ], {
+        cwd: new URL("..", import.meta.url),
+        encoding: "utf8"
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+
+    for (const option of [ "target", "build", "language", "out", "cache", "timeout" ])
+    {
+        assert.match(result.stdout, new RegExp(`--${option} `));
+    }
+});
+
 test("SDE preparation CLI writes every table to a loadable exact-build database", async context =>
 {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "cjs-sde-prepare-"));

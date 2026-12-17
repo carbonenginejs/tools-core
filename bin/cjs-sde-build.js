@@ -44,6 +44,23 @@ import {
     ReadStaticContainer,
 } from "@carbonenginejs/runtime/resource/formats/static";
 
+const HELP = `Usage:
+  cjs-sde-build --target <serenity|infinity> [options]
+
+Options:
+  --target <name>             The build profile; required.
+  --build <number|latest>     The client build (default: latest, resolved once).
+  --language <a,b>            Languages to read, the first one primary
+                              (default: ${CJS_DEFAULT_LANGUAGES.join(",")}).
+                              Any of ${Object.keys(CJS_LOCALIZATION_FILES).join(", ")}.
+  --out <file>                The database to write
+                              (default: ./<target>_<build>_sde_v1.sqlite).
+  --cache <directory>         Shared tools cache directory
+                              (default: CJS_TOOL_CACHE when it is set).
+  --timeout <ms>              Request timeout (default: 300000).
+  --help, -h                  Show this help.
+`;
+
 /**
  * Schema-bound containers, whose layout ships beside them as a `.schema`.
  *
@@ -86,6 +103,12 @@ function ParseArguments(argv)
     }
 
     return options;
+}
+
+if (process.argv.includes("--help") || process.argv.includes("-h"))
+{
+    process.stdout.write(HELP);
+    process.exit(0);
 }
 
 const options = ParseArguments(process.argv.slice(2));
