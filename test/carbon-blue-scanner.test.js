@@ -54,6 +54,24 @@ test("recovered default config carries the reconstructed families and portable o
     }
 });
 
+test("a template's EXPOSURE_BEGIN_IMP block is the class its class id names", () =>
+{
+    // Modeled on BlueDict.h:283-326: the template exposes under GetDictClsid(), which is blue.Dict.
+    const parsed = scanner.__test.parseBlueFile(`
+        EXPOSE_TO_BLUE()
+        {
+            EXPOSURE_BEGIN_IMP( ClassDef, "", GetDictClsid() )
+                MAP_INTERFACE( IBlueDict )
+                MAP_METHOD( "clear", BlueDict<T>::PyClear, "Remove all items from the dictionary" )
+            EXPOSURE_END()
+        }
+    `, "blueexposure/include/BlueDict.h");
+
+    assert.deepEqual(parsed.classes.map(item => item.name), ["Dict"]);
+    const rows = parsed.classes[0].rows.filter(row => row.kind === "METHOD");
+    assert.deepEqual(rows.map(row => [ row.name, row.target ]), [ [ "clear", "BlueDict<T>::PyClear" ] ]);
+});
+
 test("MAPFLOATARRAYSIZE attributes are captured with iid, flags, and length", () =>
 {
     // Modeled on EveEffectRoot2_Blue.cpp: MAPFLOATARRAYSIZE has a different

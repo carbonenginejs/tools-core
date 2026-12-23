@@ -39,6 +39,7 @@ const BLUE_CALLS = [
     "BLUE_DEFINE_NO_REGISTER",
     "BLUE_DEFINE_INTERFACE",
     "EXPOSURE_BEGIN",
+    "EXPOSURE_BEGIN_IMP",
     "EXPOSURE_CHAINTO",
     "MAP_INTERFACE",
     "MAP_ATTRIBUTE",
@@ -465,9 +466,15 @@ function scanFamily(config, carbonRoot, family, familyRoot, globalEnums)
             }
         }
 
+        // Exposure is read wherever Carbon writes it: every _Blue.cpp, a plain .cpp with its own block (TriVariable.cpp:18-22,
+        // LogControl.cpp:17), and a template header that exposes under a class id (BlueDict.h:283, GetDictClsid: blue.Dict).
+        const isBlueFile = ext === ".cpp" && /_Blue\d*\.cpp$/i.test(path.basename(file));
+        const exposes = isBlueFile
+            || (ext === ".cpp" && /\bEXPOSURE_BEGIN\s*\(/.test(text))
+            || ((ext === ".h" || ext === ".hpp") && /\bEXPOSURE_BEGIN_IMP\s*\(/.test(text));
+
         if (ext === ".cpp")
         {
-            const isBlueFile = /_Blue\d*\.cpp$/i.test(path.basename(file)) || /_Blue\.cpp$/i.test(path.basename(file));
             const parsedCpp = isBlueFile ? { methods: [], constructorDefaults: [], structureDefs: [] } : parseCppFile(text, rel);
             for (const structureDef of parsedCpp.structureDefs || [])
             {
@@ -495,25 +502,25 @@ function scanFamily(config, carbonRoot, family, familyRoot, globalEnums)
                     record.defaults[item.member] = item;
                 }
             }
+        }
 
-            if (isBlueFile)
+        if (exposes)
+        {
+            const parsedBlue = parseBlueFile(text, rel);
+            rowCounts.push(parsedBlue.rowCount);
+            for (const item of parsedBlue.classes)
             {
-                const parsedBlue = parseBlueFile(text, rel);
-                rowCounts.push(parsedBlue.rowCount);
-                for (const item of parsedBlue.classes)
-                {
-                    const record = getClassRecord(byName, item.name, family.name, config.classSuffix);
-                    record.blueFiles.add(rel);
-                    record.blue.defines.push(...item.defines);
-                    record.blue.exposures.push(...item.exposures);
-                    record.blue.attributes.push(...item.attributes);
-                    record.blue.properties.push(...item.properties);
-                    record.blue.methods.push(...item.methods);
-                    record.blue.interfaces.push(...item.interfaces);
-                    record.blue.rows.push(...item.rows);
-                    if (item.chainTo) record.blue.chainTo = item.chainTo;
-                    record.blue.isExposed = true;
-                }
+                const record = getClassRecord(byName, item.name, family.name, config.classSuffix);
+                record.blueFiles.add(rel);
+                record.blue.defines.push(...item.defines);
+                record.blue.exposures.push(...item.exposures);
+                record.blue.attributes.push(...item.attributes);
+                record.blue.properties.push(...item.properties);
+                record.blue.methods.push(...item.methods);
+                record.blue.interfaces.push(...item.interfaces);
+                record.blue.rows.push(...item.rows);
+                if (item.chainTo) record.blue.chainTo = item.chainTo;
+                record.blue.isExposed = true;
             }
         }
     }
@@ -1319,9 +1326,13 @@ function parseBlueFile(rawText, source)
                 line: call.line
             });
         }
-        else if (call.name === "EXPOSURE_BEGIN")
+        else if (call.name === "EXPOSURE_BEGIN" || call.name === "EXPOSURE_BEGIN_IMP")
         {
-            const className = cleanIdentifier(args[0]);
+            // A template exposes under the class id it is registered with: EXPOSURE_BEGIN_IMP( ClassDef, "", GetDictClsid() )
+            // (BlueDict.h:283) is blue.Dict, BLUE_DEFINE_CLSID_EXPORT( "blue", Dict ) (InterfaceDefinitions.cpp:25-27,
+            // BlueExposureMacros.h:45-49 names it Get<name>Clsid).
+            const clsid = call.name === "EXPOSURE_BEGIN_IMP" ? /^Get(\w+)Clsid\s*\(\s*\)$/.exec((args[2] || "").trim()) : null;
+            const className = call.name === "EXPOSURE_BEGIN_IMP" ? (clsid ? clsid[1] : null) : cleanIdentifier(args[0]);
             if (!className) { dropped.push({ macro: call.name, line: call.line, reason: "no class name" }); continue; }
             const record = getBlueClass(byClass, className);
             captured++;
