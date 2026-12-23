@@ -24,7 +24,7 @@ export class CjsToolCore
      * @param {string} [options.cacheDirectory] Cache root for the default `CjsToolCache`.
      * @param {?object} [options.sde=null] SDE adapter with `ResolveDna(selection)`.
      * @param {EveSOF} [options.sof] SOF builder; a new `EveSOF` when absent.
-     * @param {function(): Promise<*>} [options.prepareSofDefaults] Loads the class defaults the expanded
+     * @param {function(): Promise<unknown>} [options.prepareSofDefaults] Loads the class defaults the expanded
      * values need; its result is not used. `PrepareSofDefaults` when absent.
      */
     constructor(options = {})
