@@ -1,5 +1,4 @@
 import { blue } from "@carbonenginejs/runtime/blue";
-import { CjsBlackFormat } from "@carbonenginejs/runtime/blue/formats/black";
 import { CjsToolResFileSystemLocal } from "./CjsToolResFileSystemLocal.js";
 
 /** Readers holding Blue's resMan now (`runShared`). */
@@ -73,9 +72,6 @@ export class CjsToolBlueHost
     static registerBuild(source)
     {
         const protocol = CjsToolBlueHost.getBuildProtocol(source);
-        // The runtime's default configuration registers Black's object builder when CjsLibrary boots
-        // (core/configuration.js); tools-core does not boot CjsLibrary, so it registers the same builder itself.
-        if (!blue.resMan.GetObjectLoader("black")) blue.resMan.RegisterObjectBuilder("black", CjsBlackFormat.createBlackObjectBuilder);
         if (!buildProtocols.has(protocol))
         {
             const FileSystem = class extends CjsToolResFileSystemLocal
