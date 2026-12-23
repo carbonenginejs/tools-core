@@ -55,6 +55,20 @@ const SCHEMA_VERSION = 1;
  */
 
 /**
+ * One file's progress, as `CjsToolPrefetch.Prefetch` reports it to
+ * `onProgress` (deep-frozen).
+ *
+ * @typedef {object} CjsToolPrefetchProgress
+ * @property {number} completed Files finished so far, this one included.
+ * @property {number} total Files in the plan.
+ * @property {string} logicalPath The file's logical path.
+ * @property {string|null} indexName Index the file was read from, or null for any.
+ * @property {Array<string>} profiles Profiles that named the file.
+ * @property {boolean} cacheHit True when the payload was already cached.
+ * @property {number} byteLength The file's size in bytes.
+ */
+
+/**
  * Plans and acquires exact-build resource sets supplied by named profiles.
  *
  * A profile has a unique lower-case `name` and `Resolve(context)`, where the
@@ -268,7 +282,7 @@ export class CjsToolPrefetch
      * @param {number} [options.concurrency=4] Parallel fetches, 1 to 64.
      * @param {boolean} [options.refresh] Downloads even when a payload is
      *   cached.
-     * @param {function(object): (void|Promise<void>)} [options.onProgress]
+     * @param {function(CjsToolPrefetchProgress): (void|Promise<void>)} [options.onProgress]
      *   Awaited after each file with `{ completed, total, logicalPath,
      *   indexName, profiles, cacheHit, byteLength }`.
      * @returns {Promise<CjsToolPrefetchReport>} The deep-frozen report.
