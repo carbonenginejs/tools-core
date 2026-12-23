@@ -30,6 +30,8 @@
  * a half-localised one.
  */
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 const ROMAN = Object.freeze([
     [ 1000, "M" ], [ 900, "CM" ], [ 500, "D" ], [ 400, "CD" ],
     [ 100, "C" ], [ 90, "XC" ], [ 50, "L" ], [ 40, "XL" ],
@@ -77,7 +79,7 @@ export function RomanNumeral(value)
  *
  * A localisation map answers in the language asked for, then in English.
  *
- * @param {object|null|undefined} record The SDE record.
+ * @param {Object<string, JsonValue>|null|undefined} record The SDE record.
  * @param {string} [field="name"] The field holding the name.
  * @param {string} [language="en"] The preferred language.
  * @returns {string|null} The name, or null when the record has none.
@@ -96,7 +98,7 @@ export function ReadName(record, field = "name", language = "en")
  * `Jita IV`, or the system name alone if the index is unusable.
  *
  * @param {string} systemName The system's name.
- * @param {object|null|undefined} planet The planet's record, read for its
+ * @param {Object<string, JsonValue>|null|undefined} planet The planet's record, read for its
  *   `celestialIndex`.
  * @returns {string} The planet's name.
  */
@@ -113,8 +115,8 @@ export function PlanetName(systemName, planet)
  * The moon's number is its `orbitIndex`, written `?` when absent.
  *
  * @param {string} systemName The system's name.
- * @param {object|null|undefined} planet The planet the moon orbits.
- * @param {object|null|undefined} moon The moon's record.
+ * @param {Object<string, JsonValue>|null|undefined} planet The planet the moon orbits.
+ * @param {Object<string, JsonValue>|null|undefined} moon The moon's record.
  * @returns {string} The moon's name.
  */
 export function MoonName(systemName, planet, moon)
@@ -128,8 +130,8 @@ export function MoonName(systemName, planet, moon)
  * The belt's number is its `orbitIndex`, written `?` when absent.
  *
  * @param {string} systemName The system's name.
- * @param {object|null|undefined} planet The planet the belt orbits.
- * @param {object|null|undefined} belt The belt's record.
+ * @param {Object<string, JsonValue>|null|undefined} planet The planet the belt orbits.
+ * @param {Object<string, JsonValue>|null|undefined} belt The belt's record.
  * @returns {string} The belt's name.
  */
 export function AsteroidBeltName(systemName, planet, belt)

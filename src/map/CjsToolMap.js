@@ -45,6 +45,219 @@ import {
 } from "./CjsToolMapNames.js";
 
 /** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * A region's nebula, resolved to a loadable path.
+ *
+ * @typedef {object} CjsToolMapNebula
+ * @property {number} graphicID The nebula's graphic.
+ * @property {{scene: (string|null)}} graphics The nebula's scene, as a loadable path.
+ * @property {number} [fromRegionID] The region it belongs to, stamped wherever it appears below the
+ *   region.
+ */
+
+/**
+ * One region as every answer summarises it.
+ *
+ * @typedef {object} CjsToolMapRegionSummary
+ * @property {string} kind `region`.
+ * @property {number} id The region's `_key`.
+ * @property {string|null} name The published name in the language asked for, or null.
+ * @property {number|null} nebulaID The region's nebula graphic, or null.
+ * @property {{nebula: (CjsToolMapNebula|null)}} [derived] The nebula, when `scene` is expanded.
+ */
+
+/**
+ * One constellation as every answer summarises it.
+ *
+ * @typedef {object} CjsToolMapConstellationSummary
+ * @property {string} kind `constellation`.
+ * @property {number} id The constellation's `_key`.
+ * @property {string|null} name The published name in the language asked for, or null.
+ * @property {number|null} regionID The constellation's region, or null.
+ * @property {{nebula: (CjsToolMapNebula|null)}} [derived] The nebula it inherits, when `scene` is
+ *   expanded.
+ */
+
+/**
+ * One solar system as every answer summarises it.
+ *
+ * @typedef {object} CjsToolMapSystemSummary
+ * @property {string} kind `system`.
+ * @property {number} id The system's `_key`.
+ * @property {string|null} name The published name in the language asked for, or null.
+ * @property {number|null} constellationID The system's constellation, or null.
+ * @property {number|null} regionID The system's region, or null.
+ * @property {number|null} securityStatus The system's security status, or null.
+ * @property {{nebula: (CjsToolMapNebula|null)}} [derived] The nebula it inherits, when `scene` is
+ *   expanded.
+ */
+
+/**
+ * One region with its faction, description, position and constellations.
+ *
+ * @typedef {CjsToolMapRegionSummary & {factionID: (number|null), description: (string|null), position: (Array<number>|null), constellationIDs: Array<number>}} CjsToolMapRegion
+ */
+
+/**
+ * One constellation with its faction, position, wormhole class and systems.
+ *
+ * @typedef {CjsToolMapConstellationSummary & {factionID: (number|null), position: (Array<number>|null), wormholeClassID: (number|null), solarSystemIDs: Array<number>}} CjsToolMapConstellation
+ */
+
+/**
+ * A celestial's composed English name, with the published parts it is built
+ * from.
+ *
+ * @typedef {object} CjsToolMapCelestialName
+ * @property {string} text The composed name, in English.
+ * @property {string} language The language `parts` is in.
+ * @property {string} connectives The language of the words that join the parts: `en`.
+ * @property {CjsToolMapNameParts} parts The published components.
+ */
+
+/**
+ * The published components a celestial's name is built from.
+ *
+ * @typedef {object} CjsToolMapNameParts
+ * @property {JsonValue} system The system's name as published, keyed by language, or null.
+ * @property {string|null} [planetNumeral] The planet's roman numeral; planets, moons and belts.
+ * @property {number|null} [orbitIndex] The orbit index; moons and belts.
+ * @property {string|null} [corporation] The owning corporation's name; stations.
+ * @property {string|null} [operation] The station operation's name; stations.
+ */
+
+/**
+ * The light a renderer takes from a star.
+ *
+ * @typedef {object} CjsToolMapStarLight
+ * @property {Array<number>|null} color Linear RGB from the star's temperature, or null.
+ * @property {number|null} intensity A presentation curve over the star's luminosity, or null.
+ * @property {{temperature: string, intensity: string}} derivedFrom How each value was derived.
+ */
+
+/**
+ * A system's star, with the light derived from it.
+ *
+ * @typedef {object} CjsToolMapStar
+ * @property {number} id The star's ID.
+ * @property {number|null} typeID The star's type, or null.
+ * @property {number|null} radius The star's radius, or null.
+ * @property {Array<number>} position Always the system origin.
+ * @property {CjsToolMapCelestialName} name The star's composed name.
+ * @property {{sofDna: (string|null), resFilePath: (string|null)}} graphics The star's graphic as DNA and
+ *   as a resource path.
+ * @property {string|null} spectralClass The star's spectral class, or null.
+ * @property {number|null} temperature The star's temperature, or null.
+ * @property {number|null} luminosity The star's luminosity, or null.
+ * @property {CjsToolMapStarLight} light The derived light.
+ */
+
+/**
+ * What a renderer draws a system against.
+ *
+ * @typedef {object} CjsToolMapScene
+ * @property {CjsToolMapNebula|null} nebula The nebula the system inherits, or null.
+ * @property {null} postProcess Always null: nothing the export carries names one.
+ * @property {CjsToolMapStarLight|null} sun The star's light, or null without a star.
+ */
+
+/**
+ * One solar system with its star and scene.
+ *
+ * @typedef {object} CjsToolMapSystem
+ * @property {string} kind `system`.
+ * @property {number} id The system's `_key`.
+ * @property {string|null} name The published name in the language asked for, or null.
+ * @property {number|null} constellationID The system's constellation, or null.
+ * @property {number|null} regionID The system's region, or null.
+ * @property {number|null} securityStatus The system's security status, or null.
+ * @property {CjsToolMapConstellationSummary|null} constellation The constellation, summarised.
+ * @property {CjsToolMapRegionSummary|null} region The region, summarised.
+ * @property {Array<number>|null} position The galactic position, or null.
+ * @property {number|null} radius The system's radius, or null.
+ * @property {number|null} factionID The system's faction, or null.
+ * @property {string|null} securityClass The system's security class, or null.
+ * @property {number|null} starID The system's star, or null.
+ * @property {typeof MAP_FRAME} frame What the numbers mean.
+ * @property {{nebula: (CjsToolMapNebula|null), star: (CjsToolMapStar|null), scene: CjsToolMapScene}} [derived]
+ *   The nebula, the star and the scene, when `scene` is expanded.
+ */
+
+/**
+ * What a celestial's expanded groups add to it.
+ *
+ * @typedef {object} CjsToolMapCelestialDerived
+ * @property {CjsToolMapCelestialName|null} [name] The composed name, with `name`.
+ * @property {{id: number, kind: string}|null} [orbit] The body it orbits, with `transform`.
+ * @property {Array<number>|null} [localPosition] Its position relative to that body, with `transform`.
+ * @property {{direction: (Array<number>|null), rotation: (Array<number>|null), rule: (string|null)}} [orientation]
+ *   A stargate's orientation, with `transform`.
+ * @property {Object<string, string|null>} [graphics] Its graphic as loadable paths, with `graphics`.
+ */
+
+/**
+ * One celestial as a document, whatever kind it is.
+ *
+ * @typedef {object} CjsToolMapCelestial
+ * @property {string} kind The celestial kind, from `CELESTIAL_TABLES`.
+ * @property {number} id The celestial's ID.
+ * @property {number|null} solarSystemID Its system, or null.
+ * @property {number|null} typeID Its type, or null.
+ * @property {Array<number>|null} position Its position in the system; the origin for a star.
+ * @property {number|null} radius Its radius, or null.
+ * @property {number|null} orbitID The body it orbits, or null.
+ * @property {JsonValue} [destination] Stargates: the destination, as published.
+ * @property {number|null} [ownerID] Stations: the owning corporation.
+ * @property {number|null} [operationID] Stations: the station operation.
+ * @property {number|null} [reprocessingEfficiency] Stations: the reprocessing efficiency.
+ * @property {number|null} [celestialIndex] Planets, moons, belts and stars: the celestial index.
+ * @property {number|null} [orbitIndex] Planets, moons, belts and stars: the orbit index.
+ * @property {JsonValue} [statistics] Planets, moons, belts and stars: the statistics, as published.
+ * @property {Array<number>} [moonIDs] Planets: their moons.
+ * @property {Array<number>} [asteroidBeltIDs] Planets: their asteroid belts.
+ * @property {CjsToolMapCelestialDerived} [derived] The expanded groups, when any was asked for.
+ * @property {typeof MAP_FRAME} [frame] What the numbers mean; on a celestial asked for by its own ID.
+ */
+
+/**
+ * Everything in one system, grouped by kind.
+ *
+ * @typedef {object} CjsToolMapSystemCelestials
+ * @property {number} solarSystemID The system.
+ * @property {string} name The system's name in the language asked for, or its ID.
+ * @property {{nebula: (CjsToolMapNebula|null)}} [derived] The nebula it inherits, when `scene` is
+ *   expanded.
+ * @property {typeof MAP_FRAME} frame What the numbers mean.
+ * @property {Object<string, Array<CjsToolMapCelestial>>} celestials The celestials, by kind.
+ */
+
+/**
+ * One match of a name search.
+ *
+ * @typedef {object} CjsToolMapSearchItem
+ * @property {string} kind `region`, `constellation`, `system`, or a named celestial's kind.
+ * @property {number} id The match's ID.
+ * @property {string} name The matched name.
+ * @property {number|null} [regionID] Constellations and systems: the region.
+ * @property {number|null} [constellationID] Systems: the constellation.
+ * @property {number} [solarSystemID] Named celestials: the system.
+ * @property {{nebula: (CjsToolMapNebula|null)}} [derived] Regions, constellations and systems: the
+ *   nebula, when `scene` is expanded.
+ */
+
+/**
+ * The navigational tables, loaded once per open source.
+ *
+ * @typedef {object} CjsToolMapSkeleton
+ * @property {Map<number, Object<string, JsonValue>>} regions The region rows, by ID.
+ * @property {Map<number, Object<string, JsonValue>>} constellations The constellation rows, by ID.
+ * @property {Map<number, Object<string, JsonValue>>} systems The solar system rows, by ID.
+ * @property {Object<string, Object<string, JsonValue>>} corporations The `npcCorporations` rows, keyed by ID.
+ * @property {Object<string, Object<string, JsonValue>>} operations The `stationOperations` rows, keyed by ID.
+ * @property {Map<number, CjsToolMapNebula|null>} nebulae Each region's resolved nebula, by region ID.
+ */
 
 /**
  * Tables held in memory for navigation. Small, and touched by every query.
@@ -289,7 +502,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<Array<object>>} One region summary per region.
+     * @returns {Promise<Array<CjsToolMapRegionSummary>>} One region summary per region.
      */
     async Regions(options = {})
     {
@@ -310,7 +523,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<object|null>} The region summary with its faction,
+     * @returns {Promise<CjsToolMapRegion|null>} The region summary with its faction,
      *   description, position and constellation IDs, or null for an unknown ID.
      */
     async Region(id, options = {})
@@ -339,7 +552,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<Array<object>>} Constellation summaries ordered by name;
+     * @returns {Promise<Array<CjsToolMapConstellationSummary>>} Constellation summaries ordered by name;
      *   empty for an unknown region.
      */
     async RegionConstellations(id, options = {})
@@ -363,7 +576,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<object|null>} The constellation summary with its faction,
+     * @returns {Promise<CjsToolMapConstellation|null>} The constellation summary with its faction,
      *   position, wormhole class and system IDs, or null for an unknown ID.
      */
     async Constellation(id, options = {})
@@ -394,7 +607,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<Array<object>>} System summaries ordered by name; empty
+     * @returns {Promise<Array<CjsToolMapSystemSummary>>} System summaries ordered by name; empty
      *   for an unknown constellation.
      */
     async ConstellationSystems(id, options = {})
@@ -422,7 +635,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<object|null>} The system with its constellation, region,
+     * @returns {Promise<CjsToolMapSystem|null>} The system with its constellation, region,
      *   position, security and `frame`, plus `derived.star` and `derived.scene`
      *   when `scene` is expanded; null for an unknown ID.
      */
@@ -495,7 +708,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<object|null>} The system's ID, name, `frame` and
+     * @returns {Promise<CjsToolMapSystemCelestials|null>} The system's ID, name, `frame` and
      *   `celestials` documents by kind, or null for an unknown ID.
      */
     async SystemCelestials(id, options = {})
@@ -592,7 +805,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<object|null>} The celestial document with `frame`, or
+     * @returns {Promise<CjsToolMapCelestial|null>} The celestial document with `frame`, or
      *   null when no celestial table holds the ID.
      */
     async Celestial(id, options = {})
@@ -647,7 +860,7 @@ export class CjsToolMap
      * @param {string} [options.language] One of `LANGUAGES`; English otherwise.
      * @param {string|Array<string>|boolean} [options.expand] `EXPAND_GROUPS` to
      *   include, comma-separated or as a list; `true` or `all` for every group.
-     * @returns {Promise<{query: string, searchable: Array<string>, total: number, items: Array<object>}>}
+     * @returns {Promise<{query: string, searchable: Array<string>, total: number, items: Array<CjsToolMapSearchItem>}>}
      *   The query, the kinds that can be searched, the match count and the
      *   ranked page of matches.
      * @throws {TypeError} When the query is empty.
@@ -765,10 +978,10 @@ export class CjsToolMap
      * sentence we assembled. A consumer treating them alike will translate one
      * of them and be wrong.
      *
-     * @param {object} region The skeleton's region record.
+     * @param {Object<string, JsonValue>} region The skeleton's region record.
      * @param {string} language The language for the name.
      * @param {Set<string>} expand The expanded groups; `scene` adds the nebula.
-     * @returns {object} The region's kind, id, name and nebula ID, with
+     * @returns {CjsToolMapRegionSummary} The region's kind, id, name and nebula ID, with
      *   `derived.nebula` when `scene` is expanded.
      */
     #RegionSummary(region, language, expand)
@@ -785,10 +998,10 @@ export class CjsToolMap
      * Projects a localized constellation summary with an optional inherited
      * nebula.
      *
-     * @param {object} constellation The skeleton's constellation record.
+     * @param {Object<string, JsonValue>} constellation The skeleton's constellation record.
      * @param {string} language The language for the name.
      * @param {Set<string>} expand The expanded groups; `scene` adds the nebula.
-     * @returns {object} The constellation's kind, id, name and region ID, with
+     * @returns {CjsToolMapConstellationSummary} The constellation's kind, id, name and region ID, with
      *   `derived.nebula` when `scene` is expanded.
      */
     #ConstellationSummary(constellation, language, expand)
@@ -805,10 +1018,10 @@ export class CjsToolMap
      * Projects localized system identity, hierarchy, security, and requested
      * scene details.
      *
-     * @param {object} system The skeleton's solar system record.
+     * @param {Object<string, JsonValue>} system The skeleton's solar system record.
      * @param {string} language The language for the name.
      * @param {Set<string>} expand The expanded groups; `scene` adds the nebula.
-     * @returns {object} The system's kind, id, name, constellation and region IDs
+     * @returns {CjsToolMapSystemSummary} The system's kind, id, name, constellation and region IDs
      *   and security status, with `derived.nebula` when `scene` is expanded.
      */
     #SystemSummary(system, language, expand)
@@ -841,7 +1054,7 @@ export class CjsToolMap
      * Two graphic lookups per region at most, and they are cached, because 114
      * regions share far fewer nebulae than they have ids.
      *
-     * @param {object|null|undefined} region The region record, read for its `nebulaID`.
+     * @param {Object<string, JsonValue>|null|undefined} region The region record, read for its `nebulaID`.
      * @returns {Promise<{graphicID: number, graphics: {scene: string|null}}|null>} The
      *   nebula, or null when the region names none.
      */
@@ -860,10 +1073,10 @@ export class CjsToolMap
     /**
      * The system's star, with the derived light a renderer actually wants.
      *
-     * @param {object} system The skeleton's solar system record.
+     * @param {Object<string, JsonValue>} system The skeleton's solar system record.
      * @param {string} language The language for the system name inside the
      *   star's name.
-     * @returns {Promise<object|null>} The star's id, type, radius, position, name,
+     * @returns {Promise<CjsToolMapStar|null>} The star's id, type, radius, position, name,
      *   graphics, spectral class, temperature, luminosity and derived `light`;
      *   null when the system has no star row.
      */
@@ -918,10 +1131,10 @@ export class CjsToolMap
      *
      * @param {string} kind The celestial kind, from `CELESTIAL_TABLES`.
      * @param {number|string} id The celestial ID.
-     * @param {object} record The celestial's SDE row.
+     * @param {Object<string, JsonValue>} record The celestial's SDE row.
      * @param {object} context The request's name context, from `#NameContext`;
      *   its `expand` selects the derived groups.
-     * @returns {Promise<object>} The published fields, with `derived` when any
+     * @returns {Promise<CjsToolMapCelestial>} The published fields, with `derived` when any
      *   group was expanded.
      */
     async #Celestial(kind, id, record, context)
@@ -1012,9 +1225,9 @@ export class CjsToolMap
      *
      * @param {string} kind The celestial kind.
      * @param {number|string} id The celestial ID.
-     * @param {object} record The celestial's SDE row.
+     * @param {Object<string, JsonValue>} record The celestial's SDE row.
      * @param {object} context The request's name context, from `#NameContext`.
-     * @returns {Promise<{text: string, language: string, connectives: string, parts: object}|null>}
+     * @returns {Promise<CjsToolMapCelestialName|null>}
      *   The English name with its published parts, or null when it cannot be named.
      */
     async #CelestialName(kind, id, record, context)
@@ -1073,7 +1286,7 @@ export class CjsToolMap
      * Built once per request rather than per celestial: a system with 344
      * moons would otherwise look up the same corporation table 344 times.
      *
-     * @param {object|undefined} system The skeleton's solar system record, if known.
+     * @param {Object<string, JsonValue>|undefined} system The skeleton's solar system record, if known.
      * @param {string} language The language for published parts.
      * @param {Set<string>} expand The expanded groups.
      * @param {object} extra Request state merged in: `systemName`, `planetsById`
@@ -1101,9 +1314,9 @@ export class CjsToolMap
      * The published components a celestial's name is built from.
      *
      * @param {string} kind The celestial kind.
-     * @param {object} record The celestial's SDE row.
+     * @param {Object<string, JsonValue>} record The celestial's SDE row.
      * @param {object} context The request's name context, from `#NameContext`.
-     * @returns {object} `system`, plus `planetNumeral`, `orbitIndex`,
+     * @returns {CjsToolMapNameParts} `system`, plus `planetNumeral`, `orbitIndex`,
      *   `corporation` and `operation` where the kind uses them.
      */
     #NameParts(kind, record, context)
@@ -1144,10 +1357,10 @@ export class CjsToolMap
      * the same way `Celestial` probes - by primary key across the tables,
      * because an orbit id does not say what kind of thing it points at.
      *
-     * @param {object|null|undefined} record The celestial's SDE row, read for its `orbitID`.
+     * @param {Object<string, JsonValue>|null|undefined} record The celestial's SDE row, read for its `orbitID`.
      * @param {object|null|undefined} context The request's name context, whose
      *   `byId` is searched first.
-     * @returns {Promise<{id: number, kind: string, record: object}|null>} The parent,
+     * @returns {Promise<{id: number, kind: string, record: Object<string, JsonValue>}|null>} The parent,
      *   or null when there is no orbit or no table holds it.
      */
     async #Orbit(record, context)
@@ -1174,7 +1387,7 @@ export class CjsToolMap
      * is absent.
      *
      * @param {number|string|null|undefined} orbitID The planet's ID.
-     * @returns {Promise<object|null>} The planet's SDE row, or null.
+     * @returns {Promise<Object<string, JsonValue>|null>} The planet's SDE row, or null.
      */
     async #PlanetRecord(orbitID)
     {
@@ -1195,7 +1408,7 @@ export class CjsToolMap
      * resolved to resource paths, and resolving them one id at a time over HTTP
      * is four extra round trips per celestial.
      *
-     * @param {object} record The celestial's SDE row.
+     * @param {Object<string, JsonValue>} record The celestial's SDE row.
      * @returns {Promise<Object<string, string|null>>} `sofDna` and `resFilePath`,
      *   plus `shaderPreset`, `heightMap1` and `heightMap2` where present.
      */
@@ -1253,7 +1466,7 @@ export class CjsToolMap
      * Reads and memoizes one graphics-table payload by identifier.
      *
      * @param {number|string} graphicID The `graphics` key.
-     * @returns {Promise<object|null>} The graphic's SDE row, or null when absent.
+     * @returns {Promise<Object<string, JsonValue>|null>} The graphic's SDE row, or null when absent.
      */
     async #Graphic(graphicID)
     {
@@ -1274,7 +1487,7 @@ export class CjsToolMap
      *
      * @param {{kind: string, table: string}} entry The `CELESTIAL_TABLES` entry.
      * @param {number} systemID The solar system ID.
-     * @returns {Promise<Array<{id: string, record: object}>>} Up to
+     * @returns {Promise<Array<{id: string, record: Object<string, JsonValue>}>>} Up to
      *   `MAX_SYSTEM_ROWS` rows.
      */
     async #FindBySystem(entry, systemID)
@@ -1289,7 +1502,7 @@ export class CjsToolMap
     /**
      * The navigational tables, loaded once per open source.
      *
-     * @returns {Promise<object>} The loaded skeleton; see `#Load`.
+     * @returns {Promise<CjsToolMapSkeleton>} The loaded skeleton; see `#Load`.
      */
     async #Skeleton()
     {
@@ -1313,7 +1526,7 @@ export class CjsToolMap
      * spread over every list request and would make the summaries async for no
      * gain.
      *
-     * @returns {Promise<{regions: Map<number, object>, constellations: Map<number, object>, systems: Map<number, object>, corporations: object, operations: object, nebulae: Map<number, object|null>}>}
+     * @returns {Promise<CjsToolMapSkeleton>}
      *   Regions, constellations and systems by ID, the corporation and station
      *   operation tables, and each region's resolved nebula.
      */
