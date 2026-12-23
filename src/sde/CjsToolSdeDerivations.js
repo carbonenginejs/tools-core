@@ -180,7 +180,15 @@ export async function RunDerivations(database, options = {})
     return Object.freeze(written);
 }
 
-/** Where one derivation's artifact sits for a given database. */
+/**
+ * Where one derivation's artifact sits for a given database.
+ *
+ * Beside the database, named for the derivation and its version token.
+ *
+ * @param {string} databaseFile - the database file
+ * @param {{name: string, version: number}} derivation - a register entry
+ * @returns {string} the artifact path, `<name>_v<version>.json`
+ */
 export function DerivationPath(databaseFile, derivation)
 {
     return path.join(
@@ -194,6 +202,15 @@ export function DerivationPath(databaseFile, derivation)
  *
  * The cross-export case: same path rule, same version token, same stamping, so
  * a reader cannot tell - and does not need to - which pass produced it.
+ *
+ * @param {string} databaseFile - the database the artifact belongs beside
+ * @param {string} name - the derivation's registered name
+ * @param {object} document - the artifact's content
+ * @param {object} [identity={}] - provenance; its `target` is stamped on the
+ *     document
+ * @returns {Promise<{name: string, version: number, file: string}>} the
+ *     artifact written
+ * @throws {Error} When the name is not a registered derivation.
  */
 export async function WriteDerivation(databaseFile, name, document, identity = {})
 {
@@ -209,7 +226,12 @@ export async function WriteDerivation(databaseFile, name, document, identity = {
     return { name, version: derivation.version, file };
 }
 
-/** The register, for a consumer that wants to find an artifact without one. */
+/**
+ * The register, for a consumer that wants to find an artifact without one.
+ *
+ * @returns {ReadonlyArray<object>} the frozen register entries: `name`,
+ *     `version`, `requires`, `Build`, and `crossExport` where set
+ */
 export function ListDerivations()
 {
     return DERIVATIONS;
@@ -227,9 +249,10 @@ export function ListDerivations()
  * consumer reading the file and a request reading the service then see the same
  * names, which a from-memory rebuild without `mapMoons` would not guarantee.
  *
- * @param {String} databaseFile
- * @param {String} name - the derivation's registered name
- * @returns {Promise<Object|null>}
+ * @param {string} databaseFile - the database the artifact sits beside
+ * @param {string} name - the derivation's registered name
+ * @returns {Promise<object|null>} the parsed artifact, or null when the name is
+ *     unknown or the file is absent or unreadable
  */
 export async function ReadDerivation(databaseFile, name)
 {

@@ -27,7 +27,16 @@ export class CjsToolSdeDatabase
 
     #readOnly = null;
 
-    /** Creates a SDE repository sde database from caller-supplied configuration. */
+    /**
+     * Creates a SDE repository sde database from caller-supplied configuration.
+     *
+     * Wraps a handle that is already open; `open`, `refresh` and `create` are
+     * the ways to obtain one.
+     *
+     * @param {object} database An open better-sqlite3 handle.
+     * @param {string} filePath The database file, stored resolved.
+     * @param {boolean} readOnly Whether imports are refused.
+     */
     constructor(database, filePath, readOnly)
     {
         this.#database = database;
@@ -35,7 +44,17 @@ export class CjsToolSdeDatabase
         this.#readOnly = readOnly;
     }
 
-    /** Opens an existing database and verifies the tools-core schema. */
+    /**
+     * Opens an existing database and verifies the tools-core schema.
+     *
+     * @param {string} filePath The database file.
+     * @param {object} [options={}] Open options.
+     * @param {boolean} [options.readOnly=true] Open read-only; a read-only open
+     *   also requires the file to exist.
+     * @returns {Promise<CjsToolSdeDatabase>} The open database; the caller closes it.
+     * @throws {Error} When the database version or schema is not the one this
+     *   package writes.
+     */
     static async open(filePath, options = {})
     {
         const readOnly = options.readOnly !== false;
@@ -65,7 +84,7 @@ export class CjsToolSdeDatabase
      * otherwise mean re-acquiring an archive that has not changed to recover
      * an answer already computable from what is on disk.
      *
-     * @param {String} filePath
+     * @param {string} filePath the prepared database file
      * @returns {Promise<CjsToolSdeDatabase>} open and writable; the caller closes it
      */
     static async refresh(filePath)
@@ -88,7 +107,15 @@ export class CjsToolSdeDatabase
         }
     }
 
-    /** Creates or opens a writable database ready for an atomic archive import. */
+    /**
+     * Creates or opens a writable database ready for an atomic archive import.
+     *
+     * Creates the parent directory and the schema tables when they are missing.
+     *
+     * @param {string} filePath The database file.
+     * @returns {Promise<CjsToolSdeDatabase>} The open, writable database; the
+     *   caller closes it.
+     */
     static async create(filePath)
     {
         const resolved = path.resolve(filePath);
@@ -111,7 +138,28 @@ export class CjsToolSdeDatabase
         }
     }
 
-    /** Replaces the current contents from one exact-build official JSONL ZIP. */
+    /**
+     * Replaces the current contents from one exact-build official JSONL ZIP.
+     *
+     * Every `.jsonl` entry becomes a table, in one transaction. After it commits
+     * the query indexes are created and the derivations run.
+     *
+     * @param {Uint8Array|ArrayBuffer|Readable|ReadableStream} input The ZIP bytes
+     *   or a readable body.
+     * @param {object} [options={}] The metadata to store.
+     * @param {number|string} options.build The exact build.
+     * @param {string} [options.target="eve"] The target identity.
+     * @param {string} [options.game="Eve"] The game, as provenance.
+     * @param {string} [options.provider="ccp"] The provider, as provenance.
+     * @param {string} [options.releaseDate] The release date.
+     * @param {string|object} [options.source] The archive URL, or a source description.
+     * @returns {Promise<object>} The frozen stored metadata, with `tables` listing
+     *   each table's `name` and `rowCount` in name order.
+     * @throws {Error} When the database is read-only, a table repeats, or the
+     *   archive holds no tables.
+     * @throws {TypeError} When the build, the input, a table name or a record is
+     *   invalid.
+     */
     async Import(input, options = {})
     {
         if (this.#readOnly)
@@ -211,6 +259,15 @@ export class CjsToolSdeDatabase
      *
      * Record identities come from the caller's keys and are stored verbatim,
      * because an assembled record does not always carry its own key.
+     *
+     * @param {Object<string, (Object<string, object>|Map<string, object>)>} tables Records
+     *   by record ID, by table name; an undefined table is skipped.
+     * @param {object} [options={}] The metadata to store; the same keys `Import` takes.
+     * @returns {Promise<object>} The frozen stored metadata, with `tables` listing
+     *   each table's `name` and `rowCount` in name order.
+     * @throws {Error} When the database is read-only or no table is supplied.
+     * @throws {TypeError} When `tables` is not an object, or a table name, record
+     *   ID, record or the build is invalid.
      */
     async ImportTables(tables, options = {})
     {
@@ -291,14 +348,6 @@ export class CjsToolSdeDatabase
     }
 
     /**
-     * Rebuilds the derived tables for whatever this database now holds.
-     *
-     * Both importers call it, which is the point: an SDE is an SDE whoever
-     * produced it, so there is one derivation rather than one per source.
-     * Reported through `onDerivationWarning` rather than thrown —
-     * see `CjsToolSdeDerivations`.
-     */
-    /**
      * Creates the map topic's locality indexes for whatever this database holds.
      *
      * After the commit and before the derivations, because a derivation reads
@@ -307,13 +356,19 @@ export class CjsToolSdeDatabase
      * writable by construction and a failure to index is a failure to prepare.
      * The already-prepared case is `UpgradeQueryIndexes`, which has to be far
      * more careful.
+     *
+     * @returns {Array<string>} The names of the indexes created.
      */
     #Index()
     {
         return CreateQueryIndexes(this.#database);
     }
 
-    /** Whether this database carries every locality index its tables call for. */
+    /**
+     * Whether this database carries every locality index its tables call for.
+     *
+     * @returns {boolean} True when no index the tables call for is missing.
+     */
     HasQueryIndexes()
     {
         return HasQueryIndexes(this.#database);
@@ -332,8 +387,9 @@ export class CjsToolSdeDatabase
      * behaviour is to serve slowly rather than to refuse to serve. The caller
      * gets the error to log; it does not get an exception to propagate.
      *
-     * @param {String} filePath
-     * @returns {{ created: Array<String>, error: Error|null }}
+     * @param {string} filePath the prepared database file
+     * @returns {{ created: Array<string>, error: Error|null }} the indexes created,
+     *     and the error that stopped the upgrade, or null
      */
     static upgradeQueryIndexes(filePath)
     {
@@ -363,8 +419,16 @@ export class CjsToolSdeDatabase
     }
 
     /**
-     * Coordinates SDE repository derive behavior against current immutable
-     * source evidence.
+     * Rebuilds the derived tables for whatever this database now holds.
+     *
+     * Both importers call it, which is the point: an SDE is an SDE whoever
+     * produced it, so there is one derivation rather than one per source.
+     * Runs every derivation whose inputs this database carries and keeps the
+     * list on `derived`. A failed derivation is reported through
+     * `onDerivationWarning` rather than thrown — see `CjsToolSdeDerivations`.
+     *
+     * @returns {Promise<Array<{name: string, version: number, file: string}>>} One
+     *   frozen record per artifact written.
      */
     async #Derive()
     {
@@ -377,7 +441,12 @@ export class CjsToolSdeDatabase
         return written;
     }
 
-    /** Returns exact source metadata and the complete table catalog. */
+    /**
+     * Returns exact source metadata and the complete table catalog.
+     *
+     * @returns {Promise<object>} The frozen metadata, with `tables` as
+     *   `ListTables` gives it.
+     */
     async Describe()
     {
         const metadata = await this.GetMetadata();
@@ -386,7 +455,13 @@ export class CjsToolSdeDatabase
         return Object.freeze({ ...metadata, tables });
     }
 
-    /** Returns the exact-build metadata stored with the imported archive. */
+    /**
+     * Returns the exact-build metadata stored with the imported archive.
+     *
+     * @returns {Promise<object>} The frozen metadata: `schema`, `version`, `target`,
+     *   `game`, `provider`, `build`, `releaseDate` and `source`.
+     * @throws {Error} When a stored value is not valid JSON.
+     */
     async GetMetadata()
     {
         const rows = await All(
@@ -403,7 +478,12 @@ export class CjsToolSdeDatabase
         return Object.freeze(metadata);
     }
 
-    /** Lists every imported table and its exact row count. */
+    /**
+     * Lists every imported table and its exact row count.
+     *
+     * @returns {Promise<Array<{name: string, rowCount: number}>>} Frozen entries in
+     *   name order.
+     */
     async ListTables()
     {
         const rows = await All(
@@ -417,7 +497,13 @@ export class CjsToolSdeDatabase
         })));
     }
 
-    /** Returns whether an official table is present in this build. */
+    /**
+     * Returns whether an official table is present in this build.
+     *
+     * @param {string} name The table name.
+     * @returns {Promise<boolean>} Whether the table was imported.
+     * @throws {TypeError} When the name is not a valid table name.
+     */
     async HasTable(name)
     {
         const tableName = NormalizeTableName(name);
@@ -430,7 +516,15 @@ export class CjsToolSdeDatabase
         return Boolean(row);
     }
 
-    /** Returns a minimal wrapper over one official table. */
+    /**
+     * Returns a minimal wrapper over one official table.
+     *
+     * The table is not checked for presence; an absent one reads as empty.
+     *
+     * @param {string} name The table name.
+     * @returns {CjsToolSdeTable} The wrapper.
+     * @throws {TypeError} When the name is not a valid table name.
+     */
     Table(name)
     {
         return new CjsToolSdeTable(this.#database, NormalizeTableName(name));
@@ -443,9 +537,12 @@ export class CjsToolSdeDatabase
      * Iteration avoids retaining a second full table of serialized payloads.
      * Stored rows and direct table queries preserve the original languages.
      *
-     * @param {Array<String>} names Table names.
-     * @param {Object} [options] Bulk-view options.
-     * @param {Boolean} [options.englishOnly=false] Keep only English localized fields.
+     * @param {Array<string>} names Table names.
+     * @param {object} [options] Bulk-view options.
+     * @param {boolean} [options.englishOnly=false] Keep only English localized fields.
+     * @returns {Promise<object>} `build`, plus each table as records keyed by
+     *   record ID in record-key order.
+     * @throws {TypeError} When no names are given or a name is invalid.
      */
     async LoadTables(names, { englishOnly = false } = {})
     {
@@ -481,7 +578,13 @@ export class CjsToolSdeDatabase
         return output;
     }
 
-    /** Closes the SQLite handle. */
+    /**
+     * Closes the SQLite handle.
+     *
+     * Closing twice is harmless: the second call does nothing.
+     *
+     * @returns {Promise<void>}
+     */
     async Close()
     {
         if (!this.#database)
@@ -557,6 +660,14 @@ export class CjsToolSdeDatabase
     /**
      * Coordinates SDE repository import table behavior against current immutable
      * source evidence.
+     *
+     * Registers the table, inserts one row per JSON Lines record keyed by its
+     * `_key`, `_recordId`, `id` or line number, and stores the row count.
+     *
+     * @param {Readable} entry One archive entry.
+     * @param {string} tableName The table the entry holds.
+     * @returns {Promise<number>} The rows inserted.
+     * @throws {TypeError} When a record is not an object.
      */
     async #ImportTable(entry, tableName)
     {
@@ -609,6 +720,15 @@ export class CjsToolSdeDatabase
     /**
      * Coordinates SDE repository import records behavior against current
      * immutable source evidence.
+     *
+     * Registers the table, inserts one row per record under the caller's key,
+     * and stores the row count.
+     *
+     * @param {string} tableName The table name.
+     * @param {Object<string, object>|Map<string, object>|null|undefined} records
+     *   Records by record ID.
+     * @returns {Promise<number>} The rows inserted.
+     * @throws {TypeError} When a record is not an object or a key is empty.
      */
     async #ImportRecords(tableName, records)
     {
@@ -670,7 +790,12 @@ export class CjsToolSdeTable
 
     #database = null;
 
-    /** Creates a SDE repository sde table from caller-supplied configuration. */
+    /**
+     * Creates a SDE repository sde table from caller-supplied configuration.
+     *
+     * @param {object} database An open better-sqlite3 handle.
+     * @param {string} name The validated table name.
+     */
     constructor(database, name)
     {
         this.#database = database;
@@ -678,7 +803,11 @@ export class CjsToolSdeTable
         Object.freeze(this);
     }
 
-    /** Returns the table row count, or null when the table is absent. */
+    /**
+     * Returns the table row count, or null when the table is absent.
+     *
+     * @returns {Promise<number|null>} The row count.
+     */
     async Count()
     {
         const row = await Get(
@@ -690,7 +819,14 @@ export class CjsToolSdeTable
         return row ? Number(row.rowCount) : null;
     }
 
-    /** Returns one record by its official key, or null when absent. */
+    /**
+     * Returns one record by its official key, or null when absent.
+     *
+     * @param {number|string} id The record key.
+     * @returns {Promise<{table: string, id: string, payload: object}|null>} The
+     *   frozen record.
+     * @throws {TypeError} When the key is empty.
+     */
     async Get(id)
     {
         const recordID = NormalizeRecordId(id);
@@ -704,7 +840,18 @@ export class CjsToolSdeTable
         return row ? SerializeRow(this.name, row) : null;
     }
 
-    /** Lists one deterministic page in official record-key order. */
+    /**
+     * Lists one deterministic page in official record-key order.
+     *
+     * Numeric keys come first in numeric order, then the rest.
+     *
+     * @param {object} [options={}] The page.
+     * @param {number|string} [options.limit=100] Records per page, 1 to 1000.
+     * @param {number|string} [options.offset=0] Records to skip.
+     * @returns {Promise<Array<{table: string, id: string, payload: object}>>} The
+     *   frozen page.
+     * @throws {TypeError} When the limit or offset is out of range.
+     */
     async List(options = {})
     {
         const { limit, offset } = NormalizePage(options);
@@ -718,7 +865,20 @@ export class CjsToolSdeTable
         return Object.freeze(rows.map(row => SerializeRow(this.name, row)));
     }
 
-    /** Searches common name fields and raw JSON without table-specific schema. */
+    /**
+     * Searches common name fields and raw JSON without table-specific schema.
+     *
+     * A case-insensitive substring match against the record's name and its
+     * whole JSON text.
+     *
+     * @param {string} query The text to find.
+     * @param {object} [options={}] The page.
+     * @param {number|string} [options.limit=100] Records per page, 1 to 1000.
+     * @param {number|string} [options.offset=0] Records to skip.
+     * @returns {Promise<Array<{table: string, id: string, payload: object}>>} The
+     *   frozen page, in record-key order.
+     * @throws {TypeError} When the query is empty or the page is out of range.
+     */
     async Search(query, options = {})
     {
         const text = String(query ?? "").trim().toLocaleLowerCase("en-US");
@@ -742,7 +902,22 @@ export class CjsToolSdeTable
         return Object.freeze(rows.map(row => SerializeRow(this.name, row)));
     }
 
-    /** Filters a scalar field or JSON array without requiring a table schema. */
+    /**
+     * Filters a scalar field or JSON array without requiring a table schema.
+     *
+     * Values compare as text, and `true` and `false` match the stored 1 and 0.
+     *
+     * @param {string} field The field, as a dotted path of identifiers.
+     * @param {string|number|boolean} value The value to match.
+     * @param {object} [options={}] The page and the match mode.
+     * @param {number|string} [options.limit=100] Records per page, 1 to 1000.
+     * @param {number|string} [options.offset=0] Records to skip.
+     * @param {boolean} [options.contains=false] Match an element of a JSON array
+     *   field instead of the field itself.
+     * @returns {Promise<Array<{table: string, id: string, payload: object}>>} The
+     *   frozen page, in record-key order.
+     * @throws {TypeError} When the path or value is invalid or the page is out of range.
+     */
     async Find(field, value, options = {})
     {
         const jsonPath = NormalizeJsonPath(field);

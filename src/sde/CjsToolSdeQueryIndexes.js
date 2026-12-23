@@ -82,7 +82,12 @@ export const QUERY_INDEX_VERSION = 2;
 /** Every index this module has ever created, for the upgrade to clean up. */
 export const QUERY_INDEX_PREFIX = "sde_rows_q";
 
-/** The index name for one register entry. */
+/**
+ * The index name for one register entry.
+ *
+ * @param {{table: string, field: string}} entry - a `QUERY_INDEXES` entry
+ * @returns {string} the name, carrying `QUERY_INDEX_VERSION`
+ */
 export function QueryIndexName(entry)
 {
     return `${QUERY_INDEX_PREFIX}${QUERY_INDEX_VERSION}_${entry.table}_${entry.field}`;
@@ -94,6 +99,9 @@ export function QueryIndexName(entry)
  * Duplicated rather than imported to avoid a cycle between the database and its
  * index register — and guarded by a test that asserts the two agree, because a
  * silent divergence here disables every index without failing anything.
+ *
+ * @param {string} field - the field name
+ * @returns {string} the path, `$."field"`
  */
 export function QueryIndexJsonPath(field)
 {
@@ -113,6 +121,10 @@ export function QueryIndexJsonPath(field)
  * The predicate must be written the way `CjsToolSdeTable.Find` writes it, character
  * for character, or SQLite will not use the index — an expression index is
  * matched syntactically. `Find` casts to TEXT, so this does too.
+ *
+ * @param {{table: string, field: string}} entry - a `QUERY_INDEXES` entry
+ * @returns {string} the `CREATE INDEX IF NOT EXISTS` statement
+ * @throws {TypeError} When the table or field is not a plain identifier.
  */
 export function QueryIndexSql(entry)
 {
@@ -133,6 +145,9 @@ export function QueryIndexSql(entry)
  * They cannot be left: SQLite maintains every index on every write whether or
  * not any query can use one, so a superseded expression index is pure cost with
  * no possible benefit.
+ *
+ * @param {object} database - an open writable better-sqlite3 handle
+ * @returns {Array<string>} the index names dropped
  */
 export function DropStaleQueryIndexes(database)
 {
@@ -157,9 +172,9 @@ export function DropStaleQueryIndexes(database)
  * target's database. Returns the names created, which is what the caller
  * logs — silence about work that took seconds reads as a hang.
  *
- * @param {Object} database - an open writable better-sqlite3 handle
- * @param {Set<String>|null} [tableNames] - tables known present, or null to ask
- * @returns {Array<String>} index names created this call
+ * @param {object} database - an open writable better-sqlite3 handle
+ * @param {Set<string>|null} [tableNames=null] - tables known present, or null to ask
+ * @returns {Array<string>} index names created this call
  */
 export function CreateQueryIndexes(database, tableNames = null)
 {
@@ -186,7 +201,12 @@ export function CreateQueryIndexes(database, tableNames = null)
     return created;
 }
 
-/** Whether every index the database's own tables call for already exists. */
+/**
+ * Whether every index the database's own tables call for already exists.
+ *
+ * @param {object} database - an open better-sqlite3 handle
+ * @returns {boolean} true when no register index for a present table is missing
+ */
 export function HasQueryIndexes(database)
 {
     const present = new Set(

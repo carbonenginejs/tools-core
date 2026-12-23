@@ -27,7 +27,20 @@ export class CjsToolSde
 
     #skinsByName = null;
 
-    /** Creates indexes over caller-supplied, already-decoded SDE tables. */
+    /**
+     * Creates indexes over caller-supplied, already-decoded SDE tables.
+     *
+     * Each table may be a Map, an array of records, or an object keyed by
+     * record ID; a record wrapped as `{ payload }` is unwrapped. Record IDs are
+     * held as strings. A missing table is treated as empty.
+     *
+     * @param {object} [data={}] The decoded tables: `types`, `graphics`, `skins`,
+     *   `skinMaterials`, `skinLicenses`, `materialSets`, `graphicMaterialSets` and
+     *   `groups`, the shape `CjsToolSdeDatabase.LoadTables` returns.
+     * @param {number|string|null} [data.build] The exact build the tables came from.
+     * @throws {TypeError} When the build is not a non-negative integer, a table is
+     *   not a Map, array or object, or a record is not an object or has no ID.
+     */
     constructor(data = {})
     {
         this.build = NormalizeOptionalBuild(data.build);
@@ -44,31 +57,63 @@ export class CjsToolSde
         this.#skinsByName = IndexSkinNames(this.#skins);
     }
 
-    /** Returns one type record or null. */
+    /**
+     * Returns one type record or null.
+     *
+     * @param {number|string} typeID The type ID.
+     * @returns {object|null} The frozen type record.
+     * @throws {TypeError} When the ID is empty.
+     */
     GetType(typeID)
     {
         return this.#types.get(NormalizeId(typeID)) ?? null;
     }
 
-    /** Returns one group record or null. Absent when the source omits groups. */
+    /**
+     * Returns one group record or null. Absent when the source omits groups.
+     *
+     * @param {number|string|null|undefined} groupID The group ID; null or
+     *   undefined answers null.
+     * @returns {object|null} The frozen group record.
+     * @throws {TypeError} When the ID is an empty string.
+     */
     GetGroup(groupID)
     {
         return groupID == null ? null : this.#groups.get(NormalizeId(groupID)) ?? null;
     }
 
-    /** Returns one graphic record or null. */
+    /**
+     * Returns one graphic record or null.
+     *
+     * @param {number|string} graphicID The graphic ID.
+     * @returns {object|null} The frozen graphic record.
+     * @throws {TypeError} When the ID is empty.
+     */
     GetGraphic(graphicID)
     {
         return this.#graphics.get(NormalizeId(graphicID)) ?? null;
     }
 
-    /** Returns one skin record or null. */
+    /**
+     * Returns one skin record or null.
+     *
+     * @param {number|string} skinID The skin ID.
+     * @returns {object|null} The frozen skin record.
+     * @throws {TypeError} When the ID is empty.
+     */
     GetSkin(skinID)
     {
         return this.#skins.get(NormalizeId(skinID)) ?? null;
     }
 
-    /** Returns the GraphicID referenced by one TypeID. */
+    /**
+     * Returns the GraphicID referenced by one TypeID.
+     *
+     * @param {number|string} typeID The type ID.
+     * @returns {string} The type's graphic ID.
+     * @throws {Error} When the type does not exist (code `CJS_SDE_NOT_FOUND`) or
+     *   names no graphic.
+     */
     GetGraphicID(typeID)
     {
         const type = RequireExisting(this.GetType(typeID), `type ${typeID}`);
@@ -76,7 +121,15 @@ export class CjsToolSde
         return RequireForeignId(type, [ "graphicID", "graphicId" ], `type ${typeID}`);
     }
 
-    /** Returns every TypeID explicitly associated with one SkinID. */
+    /**
+     * Returns every TypeID explicitly associated with one SkinID.
+     *
+     * The skin record's own type list and the types its licences name, merged.
+     *
+     * @param {number|string} skinID The skin ID.
+     * @returns {Array<string>} Frozen, de-duplicated type IDs in numeric order.
+     * @throws {Error} When the skin does not exist (code `CJS_SDE_NOT_FOUND`).
+     */
     GetSkinTypeIDs(skinID)
     {
         const normalizedSkinID = NormalizeId(skinID);
@@ -95,7 +148,13 @@ export class CjsToolSde
         return Object.freeze([ ...result ].sort(CompareIds));
     }
 
-    /** Returns every type sharing one graphic ID in deterministic ID order. */
+    /**
+     * Returns every type sharing one graphic ID in deterministic ID order.
+     *
+     * @param {number|string} graphicID The graphic ID.
+     * @returns {Array<object>} Frozen list of the frozen type records.
+     * @throws {TypeError} When the ID is empty.
+     */
     GetTypesForGraphic(graphicID)
     {
         const expected = NormalizeId(graphicID);
@@ -111,31 +170,53 @@ export class CjsToolSde
      * For a caller that has to visit all of them once — the DNA reverse index —
      * rather than ask about one. Exposed as an iterator so the whole table is
      * not copied to be walked.
+     *
+     * @returns {Generator<object>} Each frozen skin record.
      */
     * Skins()
     {
         yield* this.#skins.values();
     }
 
-    /** Every skin licence record, for the same reason. */
+    /**
+     * Every skin licence record, for the same reason.
+     *
+     * @returns {Generator<object>} Each frozen skin licence record.
+     */
     * SkinLicenses()
     {
         yield* this.#skinLicenses.values();
     }
 
-    /** Every graphic record, for the same reason. */
+    /**
+     * Every graphic record, for the same reason.
+     *
+     * @returns {Generator<object>} Each frozen graphic record.
+     */
     * Graphics()
     {
         yield* this.#graphics.values();
     }
 
-    /** Every type record, for the same reason. */
+    /**
+     * Every type record, for the same reason.
+     *
+     * @returns {Generator<object>} Each frozen type record.
+     */
     * Types()
     {
         yield* this.#types.values();
     }
 
-    /** Resolves an exact case-insensitive type name, rejecting ambiguity. */
+    /**
+     * Resolves an exact case-insensitive type name, rejecting ambiguity.
+     *
+     * @param {string|object} name The type name, or a dictionary of names by
+     *   language (English is used).
+     * @returns {object|null} The frozen type record, or null when no type has the name.
+     * @throws {Error} When more than one type has the name.
+     * @throws {TypeError} When the name is empty.
+     */
     GetTypeByName(name)
     {
         const normalized = NormalizeName(name);
@@ -149,7 +230,17 @@ export class CjsToolSde
         return matches[0] ?? null;
     }
 
-    /** Returns every exact case-insensitive type or skin name candidate. */
+    /**
+     * Returns every exact case-insensitive type or skin name candidate.
+     *
+     * A skin contributes one candidate per type it applies to, or one with a
+     * null type when it applies to none.
+     *
+     * @param {string|object} name The name, or a dictionary of names by language.
+     * @returns {Array<{kind: string, typeID: string|null, skinID: string|null}>} Frozen
+     *   candidates, ordered by kind (skins before types), then type ID, then skin ID.
+     * @throws {TypeError} When the name is empty.
+     */
     LookupName(name)
     {
         const normalized = NormalizeName(name);
@@ -161,7 +252,17 @@ export class CjsToolSde
         );
     }
 
-    /** Returns punctuation- and spacing-normalized name candidates. */
+    /**
+     * Returns punctuation- and spacing-normalized name candidates.
+     *
+     * Names match when they agree after lower-casing, NFKC normalization and
+     * reducing every run of non-letters and non-digits to one space.
+     *
+     * @param {string|object} name The name, or a dictionary of names by language.
+     * @returns {Array<{kind: string, typeID: string|null, skinID: string|null}>} Frozen
+     *   candidates, ordered by kind (skins before types), then type ID, then skin ID.
+     * @throws {TypeError} When the name is empty.
+     */
     SearchName(name)
     {
         const normalized = NormalizeSearchName(name);
@@ -173,55 +274,124 @@ export class CjsToolSde
         );
     }
 
-    /** Resolves one exact name to a unique TypeID or TypeID+SkinID identity. */
+    /**
+     * Resolves one exact name to a unique TypeID or TypeID+SkinID identity.
+     *
+     * @param {string|object} name The name, or a dictionary of names by language.
+     * @returns {{kind: string, typeID: string|null, skinID: string|null}} The only candidate.
+     * @throws {Error} When no candidate exists (code `CJS_SDE_NOT_FOUND`) or more
+     *   than one does (code `CJS_SDE_AMBIGUOUS`).
+     */
     ResolveName(name)
     {
         return ResolveNameCandidates(this.LookupName(name), name);
     }
 
-    /** Resolves one punctuation-normalized name to a unique identity. */
+    /**
+     * Resolves one punctuation-normalized name to a unique identity.
+     *
+     * @param {string|object} name The name, or a dictionary of names by language.
+     * @returns {{kind: string, typeID: string|null, skinID: string|null}} The only candidate.
+     * @throws {Error} When no candidate exists (code `CJS_SDE_NOT_FOUND`) or more
+     *   than one does (code `CJS_SDE_AMBIGUOUS`).
+     */
     ResolveSearchName(name)
     {
         return ResolveNameCandidates(this.SearchName(name), name);
     }
 
-    /** Resolves a TypeID to its graphic and base SOF DNA. */
+    /**
+     * Resolves a TypeID to its graphic and base SOF DNA.
+     *
+     * @param {number|string} typeID The type ID.
+     * @returns {object} The frozen join `Resolve` returns.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveType(typeID)
     {
         return this.Resolve({ typeID });
     }
 
-    /** Resolves a GraphicID directly to base SOF DNA. */
+    /**
+     * Resolves a GraphicID directly to base SOF DNA.
+     *
+     * @param {number|string} graphicID The graphic ID.
+     * @returns {object} The frozen join `Resolve` returns.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveGraphic(graphicID)
     {
         return this.Resolve({ graphicID });
     }
 
-    /** Resolves a SkinID, with an optional TypeID when the skin is ambiguous. */
+    /**
+     * Resolves a SkinID, with an optional TypeID when the skin is ambiguous.
+     *
+     * @param {number|string} skinID The skin ID.
+     * @param {number|string|null} [typeID=null] The type the skin is applied to.
+     * @returns {object} The frozen join `Resolve` returns.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveSkin(skinID, typeID = null)
     {
         return this.Resolve({ skinID, typeID });
     }
 
-    /** Resolves a TypeID directly to base SOF DNA. */
+    /**
+     * Resolves a TypeID directly to base SOF DNA.
+     *
+     * @param {number|string} typeID The type ID.
+     * @returns {string} The lower-case SOF DNA.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveTypeDna(typeID)
     {
         return this.ResolveType(typeID).dna;
     }
 
-    /** Resolves a GraphicID directly to base SOF DNA. */
+    /**
+     * Resolves a GraphicID directly to base SOF DNA.
+     *
+     * @param {number|string} graphicID The graphic ID.
+     * @returns {string} The lower-case SOF DNA.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveGraphicDna(graphicID)
     {
         return this.ResolveGraphic(graphicID).dna;
     }
 
-    /** Resolves a SkinID directly to SOF DNA when its type identity is unique. */
+    /**
+     * Resolves a SkinID directly to SOF DNA when its type identity is unique.
+     *
+     * @param {number|string} skinID The skin ID.
+     * @param {number|string|null} [typeID=null] The type the skin is applied to.
+     * @returns {string} The lower-case SOF DNA with the skin's clauses.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveSkinDna(skinID, typeID = null)
     {
         return this.ResolveSkin(skinID, typeID).dna;
     }
 
-    /** Resolves a type/graphic/skin selection and returns its complete join. */
+    /**
+     * Resolves a type/graphic/skin selection and returns its complete join.
+     *
+     * A number or bigint is a type ID and a string is a name; an object names
+     * `typeID`, `graphicID` or `skinID`, or failing those `name`, `typeName` or
+     * `skinName`. A skin with no graphic of its own takes the graphic its types
+     * share.
+     *
+     * @param {object|string|number|bigint} [selection={}] What to resolve.
+     * @returns {object} The frozen join: `typeID`, `graphicID`, `skinID`,
+     *   `skinMaterialID`, `materialSetID`, `graphicMaterialSetID`, `typeName`
+     *   and `dna`, plus `skinName` and `materialSetName` for a skin. IDs are strings.
+     * @throws {Error} When a named record does not exist (code
+     *   `CJS_SDE_NOT_FOUND`), a name is ambiguous, the selection resolves to no
+     *   single graphic, the graphic carries no SOF DNA, or the skin does not
+     *   apply to the type.
+     * @throws {TypeError} When the selection is not an object, name or type ID.
+     */
     Resolve(selection = {})
     {
         const normalized = ExpandNameSelection(selection, this);
@@ -334,7 +504,13 @@ export class CjsToolSde
         });
     }
 
-    /** Resolves a type/graphic/skin selection directly to SOF DNA. */
+    /**
+     * Resolves a type/graphic/skin selection directly to SOF DNA.
+     *
+     * @param {object|string|number|bigint} [selection={}] What to resolve; see `Resolve`.
+     * @returns {string} The lower-case SOF DNA.
+     * @throws {Error} As `Resolve` does.
+     */
     ResolveDna(selection = {})
     {
         return this.Resolve(selection).dna;
@@ -492,7 +668,16 @@ function IsDna(value)
     return text.split(":").filter(part => part.trim()).length >= 3;
 }
 
-/** Shared graphic-to-DNA join; resource-only graphics have no SOF DNA. */
+/**
+ * Shared graphic-to-DNA join; resource-only graphics have no SOF DNA.
+ *
+ * A DNA the graphic stores directly wins; otherwise the DNA is built from its
+ * SOF hull, faction and race names.
+ *
+ * @param {object|null|undefined} graphic The graphic record.
+ * @returns {string|null} The lower-case `hull:faction:race` DNA, or null when
+ *   the graphic does not carry all three.
+ */
 export function BuildBaseDna(graphic)
 {
     // `graphicFile` is NOT in this list. It is a resource path - the file the

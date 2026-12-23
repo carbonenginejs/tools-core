@@ -74,6 +74,11 @@ const SEGMENTS = Object.freeze([
  * Unknown clause names are kept rather than dropped: this format has already
  * produced one clause nobody had recorded, and a matcher that discards what it
  * does not recognise would answer confidently with the rest.
+ *
+ * @param {string|null|undefined} dna - a SOF DNA, whole or partial
+ * @returns {{base: string, parts: Array<string>, clauses: Map<string, string>}}
+ *     the first three segments joined, every segment, and each `name?value`
+ *     clause after the base by name
  */
 export function SplitDna(dna)
 {
@@ -345,7 +350,20 @@ export function ListDnaHulls(index, sde)
     return { total: hulls.length, hulls, graphics };
 }
 
-/** Queries indexed DNA records with exact matches first and a bounded result count. */
+/**
+ * Queries indexed DNA records with exact matches first and a bounded result count.
+ *
+ * A query containing `:` is read as a DNA; anything else is tested against
+ * every segment.
+ *
+ * @param {object} index - a built DNA index
+ * @param {string} query - a DNA, part of one, or a fragment of any segment
+ * @param {object} [options={}]
+ * @param {number|string} [options.limit=40] - most matches to return, at most 500
+ * @returns {object} `query`, `total` (the count before the limit), `truncated`,
+ *     `graphics` for each base on the page, and the page of `matches`; an empty
+ *     query answers no matches and no `graphics`
+ */
 export function QueryDnaIndex(index, query, options = {})
 {
     const limit = NormalizeLimit(options.limit);

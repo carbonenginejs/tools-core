@@ -11,6 +11,10 @@ import { CjsToolSdeArchive, CJS_SDE_PREPARED_TABLES } from "./CjsToolSdeArchive.
 import { CjsToolSdeDatabase } from "./CjsToolSdeDatabase.js";
 import * as utils from "../utils.js";
 
+/** @typedef {import("../internal/CjsToolBuildCache.js").CjsToolBuildCache} CjsToolBuildCache */
+/** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+/** @typedef {import("./CjsToolSdeDatabase.js").CjsToolSdeTable} CjsToolSdeTable */
+
 /**
  * A syntactically valid build, used only to ask the cache for a path and then
  * discard the last two segments. Scanning needs the directory builds live in,
@@ -37,6 +41,23 @@ export class CjsToolSdeRepository
     /**
      * Creates a SDE repository sde repository from caller-supplied
      * configuration.
+     *
+     * @param {object} [options={}] Repository configuration.
+     * @param {CjsToolSdeArchive} [options.archive] The Tranquility archive; a new
+     *   one when absent.
+     * @param {CjsToolCache} [options.cache] Where databases live; a new one when absent.
+     * @param {CjsToolTargetRegistry} [options.targets] The targets; a new registry
+     *   when absent.
+     * @param {CjsToolBuildCache|null} [options.memory=null] Service cache policy for
+     *   open sources; a plain Map holds them when absent.
+     * @param {boolean} [options.autoPrepare=true] Prepare a missing database on
+     *   first request; only `false` disables it.
+     * @param {string} [options.version="v1"] The database version token.
+     * @param {Object<string, object>} [options.preparers] Acquisition channels by
+     *   target ID, each with `PrepareDatabase` and `HasBuild`; `{ eve: archive }`
+     *   when absent.
+     * @throws {TypeError} When `cache` is not a `CjsToolCache`, `targets` is not a
+     *   `CjsToolTargetRegistry`, or the version token is invalid.
      */
     constructor(options = {})
     {
@@ -88,6 +109,15 @@ export class CjsToolSdeRepository
      * it with a resource build is a separate act, and the side that pairs them
      * is responsible for the rule that the SDE is never the newer of the two.
      * See the build route, which clamps.
+     *
+     * @param {string|CjsToolTarget|object} targetValue The requested target.
+     * @param {string|number} [buildValue="latest"] `latest` or an exact build.
+     * @returns {Promise<{target: string, game: string, provider: string, buildRef: string, build: string, releaseDate: string|null, source: string, borrowedFrom: string|null}>}
+     *   The frozen resolution: the target that answers, the build that answers,
+     *   where it came from, and the target it was borrowed from, if any.
+     * @throws {TypeError} When the build reference is invalid.
+     * @throws {Error} When the target does not advertise the SDE topic (status
+     *   404), or `latest` cannot be resolved and nothing is prepared.
      */
     async ResolveTargetBuild(targetValue, buildValue = "latest")
     {
@@ -191,6 +221,11 @@ export class CjsToolSdeRepository
      *
      * Returns null when the target has an acquisition channel of its own, or
      * when nothing is prepared for it, leaving the caller on the borrowing path.
+     *
+     * @param {string|CjsToolTarget|object} targetValue The requested target.
+     * @param {string} buildRef `latest` or an exact build.
+     * @returns {Promise<object|null>} The frozen resolution, shaped as
+     *   `ResolveTargetBuild` returns it, with `source` `prepared-export`; or null.
      */
     async #ResolveOwnExport(targetValue, buildRef)
     {
@@ -224,7 +259,18 @@ export class CjsToolSdeRepository
         });
     }
 
-    /** Opens one cached database, optionally preparing it on first request. */
+    /**
+     * Opens one cached database, optionally preparing it on first request.
+     *
+     * One source is held per target, build and version, and concurrent callers
+     * share one open. A failed open is not held.
+     *
+     * @param {string|CjsToolTarget|object} targetValue The requested target.
+     * @param {string|number} [buildValue="latest"] `latest` or an exact build.
+     * @returns {Promise<CjsToolSdeSource>} The open source for the build that answers.
+     * @throws {Error} When the build is not prepared and cannot be (status 404),
+     *   or the database's build does not match.
+     */
     async OpenTarget(targetValue, buildValue = "latest")
     {
         const resolution = await this.ResolveTargetBuild(targetValue, buildValue);
@@ -253,7 +299,13 @@ export class CjsToolSdeRepository
         return source;
     }
 
-    /** Closes every cached database handle. */
+    /**
+     * Closes every cached database handle.
+     *
+     * Opens still in flight are awaited; any that failed are skipped.
+     *
+     * @returns {Promise<void>}
+     */
     async Close()
     {
         const sources = await Promise.allSettled(this.#open.values());
@@ -272,6 +324,15 @@ export class CjsToolSdeRepository
     /**
      * Coordinates SDE repository open behavior against current immutable source
      * evidence.
+     *
+     * Opens the prepared database, adding missing query indexes, or prepares
+     * it through the target's own channel. When preparation fails it falls back
+     * to the newest prepared build at or below the one asked for.
+     *
+     * @param {object} resolution The resolution from `ResolveTargetBuild`.
+     * @returns {Promise<CjsToolSdeSource>} The open source.
+     * @throws {Error} When nothing can be opened or prepared (status 404), or the
+     *   database's build does not match the resolution.
      */
     async #Open(resolution)
     {
@@ -404,6 +465,11 @@ export class CjsToolSdeRepository
      * prepared, or can be prepared on the first request; otherwise the newest
      * prepared one at or below it. A build with neither stays as asked, and
      * opening it reports why.
+     *
+     * @param {CjsToolTarget} target The target supplying the SDE.
+     * @param {string} build The exact build asked for.
+     * @param {boolean} isPublished Whether the channel's latest record named it.
+     * @returns {Promise<string>} The build that answers.
      */
     async #AnsweringBuild(target, build, isPublished)
     {
@@ -423,6 +489,11 @@ export class CjsToolSdeRepository
      * The exact-match counterpart to the newest-prepared search, for a manually
      * generated SDE whose build is fixed by the data it was built from. Does
      * not scan and does not trail.
+     *
+     * @param {CjsToolTarget|object} identity A target, or a resolution, giving
+     *   the target, game and provider.
+     * @param {string|number} build The exact build.
+     * @returns {Promise<string|null>} The build, or null when it is not on disk.
      */
     async #PreparedBuild(identity, build)
     {
@@ -453,6 +524,13 @@ export class CjsToolSdeRepository
      * So a pinned build passes itself as the ceiling and gets the closest SDE
      * at or below it. Only `latest` asks without one, because there is
      * nothing above it to be wrong about.
+     *
+     * @param {CjsToolTarget|object} identity A target, or a resolution, giving
+     *   the target, game and provider.
+     * @param {string|number|null} [maxBuild=null] The newest build allowed, or null
+     *   for no ceiling.
+     * @returns {Promise<string|null>} The newest prepared build, or null when there
+     *   is none.
      */
     async #NewestPreparedBuild(identity, maxBuild = null)
     {
@@ -532,7 +610,15 @@ export class CjsToolSdeSource
 
     #dnaIndex = null;
 
-    /** Creates a SDE repository sde source from caller-supplied configuration. */
+    /**
+     * Creates a SDE repository sde source from caller-supplied configuration.
+     *
+     * The resolution's fields are copied onto the source, which is then frozen.
+     *
+     * @param {CjsToolSdeDatabase} database The open database.
+     * @param {object} resolution The resolution it answers, from
+     *   `CjsToolSdeRepository.ResolveTargetBuild`.
+     */
     constructor(database, resolution)
     {
         this.#database = database;
@@ -541,7 +627,12 @@ export class CjsToolSdeSource
         Object.freeze(this);
     }
 
-    /** Describes exact provenance and every available table. */
+    /**
+     * Describes exact provenance and every available table.
+     *
+     * @returns {Promise<object>} The database's description, with this source's
+     *   `target`, `game`, `provider`, `buildRef` and `build`.
+     */
     async Describe()
     {
         const description = await this.#database.Describe();
@@ -556,7 +647,13 @@ export class CjsToolSdeSource
         });
     }
 
-    /** Returns a minimal wrapper over one official table. */
+    /**
+     * Returns a minimal wrapper over one official table.
+     *
+     * @param {string} name The table name.
+     * @returns {CjsToolSdeTable} The wrapper.
+     * @throws {TypeError} When the name is not a valid table name.
+     */
     Table(name)
     {
         return this.#database.Table(name);
@@ -567,6 +664,11 @@ export class CjsToolSdeSource
      *
      * DNA and generated website libraries do not need other translations.
      * Direct Table queries retain them for localisation matching and inspection.
+     *
+     * @param {Array<string>} names Table names.
+     * @returns {Promise<object>} `build`, plus each table as records keyed by
+     *   record ID.
+     * @throws {TypeError} When no names are given or a name is invalid.
      */
     async LoadTables(names)
     {
@@ -579,25 +681,48 @@ export class CjsToolSdeSource
      * Exposed as a path rather than a handle deliberately: a derivation is a
      * file beside the database, and a consumer that wanted the database itself
      * should be going through `Table` and `LoadTables` instead of reopening it.
+     *
+     * @returns {string} The resolved database file path.
      */
     DatabaseFile()
     {
         return this.#database.filePath;
     }
 
-    /** Resolves a type, graphic, skin, or name through the prepared identity view. */
+    /**
+     * Resolves a type, graphic, skin, or name through the prepared identity view.
+     *
+     * @param {object|string|number|bigint} selection What to resolve; see
+     *   `CjsToolSde.Resolve`.
+     * @returns {Promise<object>} The frozen join `CjsToolSde.Resolve` returns.
+     * @throws {Error} As `CjsToolSde.Resolve` does.
+     */
     async Resolve(selection)
     {
         return (await this.#GetIdentity()).Resolve(selection);
     }
 
-    /** Returns every exact name candidate from the prepared identity view. */
+    /**
+     * Returns every exact name candidate from the prepared identity view.
+     *
+     * @param {string|object} name The name, or a dictionary of names by language.
+     * @returns {Promise<Array<{kind: string, typeID: string|null, skinID: string|null}>>}
+     *   The candidates `CjsToolSde.LookupName` returns.
+     * @throws {TypeError} When the name is empty.
+     */
     async LookupName(name)
     {
         return (await this.#GetIdentity()).LookupName(name);
     }
 
-    /** Returns punctuation-normalized name candidates from the identity view. */
+    /**
+     * Returns punctuation-normalized name candidates from the identity view.
+     *
+     * @param {string|object} name The name, or a dictionary of names by language.
+     * @returns {Promise<Array<{kind: string, typeID: string|null, skinID: string|null}>>}
+     *   The candidates `CjsToolSde.SearchName` returns.
+     * @throws {TypeError} When the name is empty.
+     */
     async SearchName(name)
     {
         return (await this.#GetIdentity()).SearchName(name);
@@ -611,6 +736,11 @@ export class CjsToolSdeSource
      * it is derived from: it is a pure function of tables that cannot change
      * while this source is open, and rebuilding it per request would be one
      * pass over seven thousand skins for an answer that is already known.
+     *
+     * @param {string} query A DNA, part of one, or a fragment of any segment.
+     * @param {object} [options={}] Query options; see `QueryDnaIndex`.
+     * @param {number|string} [options.limit=40] Most matches to return, at most 500.
+     * @returns {Promise<object>} The answer `QueryDnaIndex` gives.
      */
     async QueryDna(query, options = {})
     {
@@ -628,8 +758,8 @@ export class CjsToolSdeSource
      * model matches nothing whole, and its base still names the hull. The
      * answer is the record `Resolve` gives for the matched type and skin.
      *
-     * @param {String} dna - a SOF DNA
-     * @returns {Promise<?Object>} the resolved record, or null when neither the
+     * @param {string} dna - a SOF DNA
+     * @returns {Promise<object|null>} the resolved record, or null when neither the
      *     DNA nor its base matches: the type is not known
      */
     async IdentifyDna(dna)
@@ -649,6 +779,9 @@ export class CjsToolSdeSource
      * wants the whole set once, not a page per query. Built off the identity
      * view as well, because the names live on the types and the index carries
      * identity rather than text.
+     *
+     * @returns {Promise<{total: number, hulls: Array<object>, graphics: object}>} Every
+     *   type with a hull graphic, and the graphic for each base among them.
      */
     async ListHulls()
     {
@@ -657,13 +790,23 @@ export class CjsToolSdeSource
         return ListDnaHulls(await this.#dnaIndex, await this.#GetIdentity());
     }
 
-    /** Closes this source's database handle. */
+    /**
+     * Closes this source's database handle.
+     *
+     * @returns {Promise<void>}
+     */
     async Close()
     {
         await this.#database.Close();
     }
 
-    /** Returns the identity value selected from current SDE repository state. */
+    /**
+     * Returns the identity value selected from current SDE repository state.
+     *
+     * Built once per source from the prepared tables, English only.
+     *
+     * @returns {Promise<CjsToolSde>} The identity view.
+     */
     async #GetIdentity()
     {
         if (!this.#identity)

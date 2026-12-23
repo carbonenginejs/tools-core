@@ -54,7 +54,21 @@ export class CjsToolSdeArchive
 
     #now = null;
 
-    /** Creates an archive reader with injectable network access for offline tests. */
+    /**
+     * Creates an archive reader with injectable network access for offline tests.
+     *
+     * @param {object} [options={}] Reader configuration.
+     * @param {function(string, RequestInit): Promise<Response>} [options.fetch] Network
+     *   fetch; `fetchWithUserAgent` when absent.
+     * @param {string} [options.latestUrl] The latest-build feed; the Tranquility
+     *   channel when absent.
+     * @param {string} [options.archiveUrlTemplate] Archive URL with a `{build}`
+     *   placeholder; the Tranquility archive when absent.
+     * @param {number} [options.timeoutMs=300000] Timeout for each request.
+     * @param {function(): number} [options.now=Date.now] Clock, in epoch milliseconds.
+     * @throws {TypeError} When `fetch` or `now` is not a function, the timeout is
+     *   not a positive integer, or the template lacks `{build}`.
+     */
     constructor(options = {})
     {
         this.#fetch = options.fetch ?? fetchWithUserAgent;
@@ -82,7 +96,18 @@ export class CjsToolSdeArchive
         }
     }
 
-    /** Resolves the archive's latest metadata to one exact numeric SDE build. */
+    /**
+     * Resolves the archive's latest metadata to one exact numeric SDE build.
+     *
+     * The answer is held until the next check is due, and a failed read is not
+     * held.
+     *
+     * @returns {Promise<{build: number, releaseDate: string|null, source: string}>} The
+     *   latest build, its release date, and the feed it was read from.
+     * @throws {TypeError} When the clock returns an invalid time or the feed's
+     *   build is not an exact build number.
+     * @throws {Error} When the feed cannot be fetched.
+     */
     async ResolveLatest()
     {
         const now = Number(this.#now());
@@ -141,6 +166,9 @@ export class CjsToolSdeArchive
     /**
      * Reads the latest-build feed and resolves its selected exact SDE archive
      * record.
+     *
+     * @returns {Promise<{build: number, releaseDate: string|null, source: string}>} The
+     *   `sde` record's build, or the first record's when none is keyed `sde`.
      */
     async #ResolveLatest()
     {
@@ -159,7 +187,18 @@ export class CjsToolSdeArchive
         });
     }
 
-    /** Downloads and prepares the acquired archive for one exact numeric build. */
+    /**
+     * Downloads and prepares the acquired archive for one exact numeric build.
+     *
+     * @param {object} [options={}] What to prepare.
+     * @param {number|string} options.build The exact build.
+     * @param {string} [options.archiveUrl] The archive to read; the template's URL
+     *   for the build when absent.
+     * @param {string} [options.releaseDate] The release date to record.
+     * @returns {Promise<object>} The prepared tables; see `Read`.
+     * @throws {TypeError} When the build is not an exact build number.
+     * @throws {Error} When the archive cannot be fetched or read.
+     */
     async Prepare(options = {})
     {
         const build = utils.normalizeExactBuildNumber(options.build, {
@@ -178,7 +217,20 @@ export class CjsToolSdeArchive
         });
     }
 
-    /** Downloads every acquired table into one exact-build SQLite database. */
+    /**
+     * Downloads every acquired table into one exact-build SQLite database.
+     *
+     * @param {object} [options={}] What to prepare; passed on to `WriteDatabase`.
+     * @param {number|string} options.build The exact build.
+     * @param {string} options.databasePath Where the database is written.
+     * @param {string} [options.archiveUrl] The archive to read; the template's URL
+     *   for the build when absent.
+     * @param {string} [options.releaseDate] The release date to record.
+     * @returns {Promise<CjsToolSdeDatabase>} The database, open and writable.
+     * @throws {TypeError} When the build is not an exact build number or the path
+     *   is missing.
+     * @throws {Error} When the archive cannot be fetched or imported.
+     */
     async PrepareDatabase(options = {})
     {
         const build = utils.normalizeExactBuildNumber(options.build, {
@@ -197,7 +249,26 @@ export class CjsToolSdeArchive
         });
     }
 
-    /** Writes a caller-supplied official JSONL ZIP into an exact-build database. */
+    /**
+     * Writes a caller-supplied official JSONL ZIP into an exact-build database.
+     *
+     * A new database is built beside the target and moved into place, so a
+     * failed import never leaves a half-written file. An existing database that
+     * cannot be opened is replaced the same way; one that opens is imported in
+     * place.
+     *
+     * @param {Uint8Array|ArrayBuffer|Readable|ReadableStream} input The ZIP bytes
+     *   or a readable body.
+     * @param {object} [options={}] Write options.
+     * @param {string} options.databasePath Where the database is written.
+     * @param {number|string} options.build The exact build.
+     * @param {string} [options.releaseDate] The release date to record.
+     * @param {string|object} [options.source] The source URL or description to record.
+     * @returns {Promise<CjsToolSdeDatabase>} The database, open and writable.
+     * @throws {TypeError} When the path is missing, the build is not an exact
+     *   build number, or the input is not ZIP bytes or a readable body.
+     * @throws {Error} When the archive cannot be imported.
+     */
     async WriteDatabase(input, options = {})
     {
         if (!options.databasePath)
@@ -243,7 +314,24 @@ export class CjsToolSdeArchive
         }
     }
 
-    /** Prepares CjsToolSde input from caller-supplied ZIP bytes or a readable body. */
+    /**
+     * Prepares CjsToolSde input from caller-supplied ZIP bytes or a readable body.
+     *
+     * Only the tables `CjsToolSde` reads are kept; every other entry is drained.
+     *
+     * @param {Uint8Array|ArrayBuffer|Readable|ReadableStream} input The ZIP bytes
+     *   or a readable body.
+     * @param {object} [options={}] Read options.
+     * @param {number|string} options.build The exact build.
+     * @param {string} [options.source] The source URL to record.
+     * @param {string} [options.releaseDate] The release date to record.
+     * @returns {Promise<object>} Frozen `schema`, `version`, `build`, `source` and
+     *   `releaseDate`, plus each prepared table as records keyed by ID.
+     * @throws {TypeError} When the build is not an exact build number or the input
+     *   is not ZIP bytes or a readable body.
+     * @throws {Error} When a table repeats, a record repeats or has no key, or a
+     *   required table is missing.
+     */
     async Read(input, options = {})
     {
         const build = utils.normalizeExactBuildNumber(options.build, {
@@ -296,6 +384,10 @@ export class CjsToolSdeArchive
     /**
      * Fetches one archive endpoint with a bounded timeout and validates the HTTP
      * response.
+     *
+     * @param {string} url The endpoint.
+     * @returns {Promise<Response>} The successful response.
+     * @throws {Error} When the response is not OK.
      */
     async #Fetch(url)
     {
