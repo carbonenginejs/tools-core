@@ -4,6 +4,9 @@ import { ReadName } from "../dogma/CjsToolDogma.js";
 // against every planet family, and a second copy is a second thing to get wrong.
 import { ToResourcePath } from "../map/CjsToolMap.js";
 
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../localisation/CjsToolLocalisation.js").CjsToolLocalisation} CjsToolLocalisation */
+
 /**
  * One composed answer about a type: its identity, and the fields the published
  * SDE does not carry.
@@ -82,10 +85,10 @@ export class CjsToolTypes
      * Initializes lazy type extras and corporation joins over one exact-build
      * source.
      *
-     * @param {object} source Exact-build SDE source with `Table(name)`, `LoadTables(names)`, an optional
+     * @param {CjsToolSdeSource} source Exact-build SDE source with `Table(name)`, `LoadTables(names)`, an optional
      * `DatabaseFile()`, and its `target`, `game`, `provider` and `build`.
      * @param {object} [options={}] Composition options.
-     * @param {?object} [options.localisation=null] English-name service for the source, such as
+     * @param {?CjsToolLocalisation} [options.localisation=null] English-name service for the source, such as
      * `CjsToolLocalisation`.
      */
     constructor(source, options = {})
