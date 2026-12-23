@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveExpectedFields, parseClassFile, renderClassFile } from "../src/schema/core/classTool.js";
+import { deriveExpectedFields, renderClassFile } from "../src/schema/core/classTool.js";
 
 test("resource semantics survive C++ and Black string storage without changing authored defaults", () =>
 {
     // A std::wstring path is wpath: the wide string table, with path's meaning.
     for (const [cppType, wireType, kind] of [["std::string", null, "path"], ["BlueSharedString", "stringRef", "path"], ["std::wstring", "wstringRef", "wpath"]])
     {
-        const doc = { blueClass: "Tr2Mesh", cppClass: "Tr2Mesh", attributes: [{
+        const doc = { blueClass: "Tr2Mesh", cppClass: "Tr2Mesh", blue: { exposures: [ { name: "Tr2Mesh" } ], interfaces: [] }, attributes: [{
             blueName: "geometryResPath", member: "m_geometryResPath", cppType,
             flags: ["READWRITE", "PERSIST", "NOTIFY"],
             default: { kind: "string", json: "Res:/Authored/Mixed.GR2" },
@@ -21,9 +21,9 @@ test("resource semantics survive C++ and Black string storage without changing a
         assert.equal(field.default.value, "Res:/Authored/Mixed.GR2");
         const emitted = renderClassFile(expected, { js: true, doc });
         assert.match(emitted, new RegExp(`@type\\.${kind}\\b`));
-        assert.match(emitted, /@be\.mapAttribute\(be\.[A-Z| .a-z]*NOTIFY/);
-        assert.match(emitted, /@be\.mapAttribute\(be\.[A-Z| .a-z]*PERSIST/);
-        assert.equal(parseClassFile(emitted).fields[0].kind, kind);
+        assert.match(emitted, /\[ be\.ATTR, "geometryResPath", be\.[A-Z| .a-z]*NOTIFY/);
+        assert.match(emitted, /\[ be\.ATTR, "geometryResPath", be\.[A-Z| .a-z]*PERSIST/);
+        assert.match(emitted, /geometryResPath = "Res:\/Authored\/Mixed\.GR2";/);
         assert.deepEqual(doc, before, "projection cannot rewrite source wire/default evidence");
     }
 });

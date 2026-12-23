@@ -2174,8 +2174,8 @@ function parseMethodDeclarations(body, source, baseLine = 1, className = null)
         // ends in `)`. Only pure virtuals (`= 0;`) and the same-line `{};` form
         // survived, so an interface whose methods all have empty default bodies
         // - ITr2Controller, ITr2ControllerOwner - was reported as having one
-        // method or none. Everything downstream then believed it: the schema,
-        // `carbon-class --check`, and the parity audit.
+        // method or none. Everything downstream then believed it: the schema
+        // and the parity audit.
         //
         // The empty body is not a detail. It is what tells a port that the
         // method exists and does nothing by default, rather than not existing.

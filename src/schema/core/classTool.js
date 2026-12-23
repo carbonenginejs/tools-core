@@ -1,9 +1,8 @@
-// carbon-class core — schema-driven runtime-class checker/emitter.
+// carbon-class core — schema-driven runtime-class emitter.
 //
 // Pure ESM module (no process.exit, no console). All functions are deterministic and
 // throw Error objects carrying a `.code` for the CLI to map to exit codes:
 //   - "schema-doc-missing" / "schema-doc-ambiguous" -> exit 3
-//   - "class-file-unparseable"                       -> exit 4
 // Everything else (usage) is handled by the CLI layer.
 //
 // See format-carbon carbon-class SPEC Part B. C++ spelling, IO/type and default
@@ -14,9 +13,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isResourcePathMember } from "./schemaResourcePaths.js";
 import { normalizeSchemaClassPurpose } from "./schemaClassPurposes.js";
-import { compareLineage, compareOverloads, createSchemaDocResolver, deriveCarbonLineage, deriveOverloadSets, parseClassLineage, resolveJsChain } from "./lineage.js";
+import { createSchemaDocResolver, deriveCarbonLineage } from "./lineage.js";
 
-export { compareLineage, compareOverloads, createSchemaDocResolver, deriveCarbonLineage, deriveOverloadSets, parseClassLineage, resolveJsChain };
+export { createSchemaDocResolver, deriveCarbonLineage };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_SCHEMA_ROOT = path.resolve(HERE, "..", "schema");
@@ -1458,7 +1457,6 @@ function inferKindFromCpp(cppType, name, schemaRoot = DEFAULT_SCHEMA_ROOT, class
     return { kind: "unknown" };
 }
 
-const MATH_KINDS = new Set(["vec2", "vec3", "vec4", "color", "quat", "mat3", "mat4"]);
 const INLINE_CPP_KINDS = new Set(
     [...KNOWN_TYPE_KINDS].filter(kind => !["unknown", "rawStruct", "root", "structList"].includes(kind))
 );
@@ -1754,19 +1752,6 @@ export function schemaBaseClassForDoc(doc, options = {})
 const EDIT_FLAG_ORDER = [ "READ", "WRITE", "NOTIFY", "HIDDEN", "PERSIST", "RPERSIST" ];
 const EDIT_FLAG_ALIASES = { READWRITE: [ "READ", "WRITE" ], PERSISTONLY: [ "HIDDEN", "PERSIST" ] };
 
-// The flags each edit-flag name sets: `@meta.<name>`, `be.<FLAG>` rows and the legacy `@blue.<name>`.
-const EDIT_DECORATOR_FLAGS = {
-    none: [],
-    read: [ "READ" ],
-    write: [ "WRITE" ],
-    readwrite: [ "READ", "WRITE" ],
-    notify: [ "NOTIFY" ],
-    hidden: [ "HIDDEN" ],
-    persist: [ "PERSIST" ],
-    rpersist: [ "RPERSIST" ],
-    persistOnly: [ "HIDDEN", "PERSIST" ]
-};
-
 /** Expands Carbon's flag names to the exact compared set, in canonical order. */
 function expectedEditFlags(flags)
 {
@@ -1775,17 +1760,6 @@ function expectedEditFlags(flags)
     {
         const name = String(flag).toUpperCase();
         for (const expanded of EDIT_FLAG_ALIASES[name] || [ name ]) set.add(expanded);
-    }
-    return EDIT_FLAG_ORDER.filter(flag => set.has(flag));
-}
-
-/** The flags a field's parsed `@edit` decorators set together. */
-function actualEditFlags(decoratorNames)
-{
-    const set = new Set();
-    for (const name of decoratorNames || [])
-    {
-        for (const flag of EDIT_DECORATOR_FLAGS[name] || []) set.add(flag);
     }
     return EDIT_FLAG_ORDER.filter(flag => set.has(flag));
 }
@@ -2581,6 +2555,7 @@ function deriveExpectedMethods(doc, options = {})
             returnType: method.returnType || null,
             parameters: method.parameters || [],
             macro: method.macro || null,
+            numOptional: method.numOptional,
             description: method.description || null
         });
     }
@@ -2588,785 +2563,10 @@ function deriveExpectedMethods(doc, options = {})
     return methods;
 }
 
-// ---------------------------------------------------------------------------
-// Class-file parsing
-// ---------------------------------------------------------------------------
-
-function normalizeSource(text)
-{
-    return String(text).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-}
-
-// String-aware comment stripper. Length-preserving: comment characters become spaces and
-// newlines are preserved, so character offsets and line numbers stay identical to the input.
-function stripComments(src, jsdocs = null)
-{
-    const out = new Array(src.length);
-    let i = 0;
-    const n = src.length;
-    let quote = null;
-    const blank = (index) => { out[index] = src[index] === "\n" ? "\n" : " "; };
-
-    while (i < n)
-    {
-        const c = src[i];
-        const d = src[i + 1];
-        if (quote)
-        {
-            out[i] = c;
-            if (c === "\\") { out[i + 1] = src[i + 1] ?? ""; i += 2; continue; }
-            if (c === quote) quote = null;
-            i++;
-            continue;
-        }
-        if (c === '"' || c === "'" || c === "`") { quote = c; out[i] = c; i++; continue; }
-        if (c === "/" && d === "/")
-        {
-            while (i < n && src[i] !== "\n") { blank(i); i++; }
-            continue;
-        }
-        if (c === "/" && d === "*")
-        {
-            const start = i;
-            const isJsdoc = src[i + 2] === "*";
-            blank(i); blank(i + 1); i += 2;
-            while (i < n && !(src[i] === "*" && src[i + 1] === "/")) { blank(i); i++; }
-            if (i < n)
-            {
-                blank(i); blank(i + 1); i += 2;
-                if (isJsdoc && jsdocs) jsdocs.push({ start, end: i, text: src.slice(start + 3, i - 2) });
-            }
-            continue;
-        }
-        out[i] = c;
-        i++;
-    }
-    return out.join("");
-}
-
-function bracketsBalanced(str)
-{
-    let depth = 0;
-    let quote = null;
-    for (let i = 0; i < str.length; i++)
-    {
-        const c = str[i];
-        if (quote)
-        {
-            if (c === "\\") { i++; continue; }
-            if (c === quote) quote = null;
-            continue;
-        }
-        if (c === '"' || c === "'" || c === "`") { quote = c; continue; }
-        if (c === "(" || c === "[" || c === "{") depth++;
-        else if (c === ")" || c === "]" || c === "}") depth--;
-    }
-    return depth === 0;
-}
-
-function statementComplete(stmt)
-{
-    if (!bracketsBalanced(stmt)) return false;
-    return /;\s*$/.test(stmt) || /\}\s*$/.test(stmt);
-}
-
-// Decorators may be namespaced through a schema object (e.g. @schema.type.float32);
-// the last two segments are the namespace (`type`/`io`/`schema`) and the kind.
-const DECOR_LEAD_RE = /^@(?:[A-Za-z_$][\w$]*\.)*([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*(\([\s\S]*?\))?/;
-// An object type's array (`@type.object.embed.array("X")`, also `ref`, `ref.weak`, `weak`) and the unowned reference
-// (`@type.object.ref.weak("X")`) run three or four segments deep; the last two alone would read as namespace `embed`.
-const OBJECT_ARRAY_LEAD_RE = /^@(?:[A-Za-z_$][\w$]*\.)*object\.(?:embed|ref|weak)(?:\.weak)?\.array\s*\(/;
-const OBJECT_REF_WEAK_LEAD_RE = /^@(?:[A-Za-z_$][\w$]*\.)*object\.ref\.weak\s*\(/;
-const FIELD_RE = /^(?:(?:public|private|protected|readonly|declare|override|accessor)\s+)*(#?[A-Za-z_$][\w$]*|\[[^\]]+\])\s*(?::\s*([^=]+?))?\s*=\s*([\s\S]*?);\s*$/;
-const METHOD_RE = /^(?:(?:public|private|protected|override|async)\s+)*(#?[A-Za-z_$][\w$]*|\[[^\]]+\])\s*\(/;
-
-/**
- * Parse a runtime class file. Returns:
- *   { className, base, fields:[{name, kind, typeArg, kinds[], ioNames[], notify, default, annotation, line, hasType, hasIo}],
- *     methods:[{name, line, carbonNames[], carbonOriginalNames[], implNames[], implStatusNames[], hasCarbon, hasImpl, hasReason}],
- *     helpers:[names], define:{className, family, carbon, modelledOn} }
- * Throws Error(code="class-file-unparseable") if no class is found.
- */
-export function parseClassFile(rawText, options = {})
-{
-    const text = normalizeSource(rawText);
-    const jsdocs = [];
-    const src = stripComments(text, jsdocs);
-    const generated = /\/\/\s*Generated by format-carbon carbon-class --emit/i.test(text);
-
-    const classMatch = src.match(/export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)(?:\s+extends\s+([A-Za-z_$][\w$.]*))?/);
-    if (!classMatch)
-    {
-        throw withCode(new Error(`No 'export class' declaration found in ${options.filePath || "class file"}.`), "class-file-unparseable");
-    }
-    const classNameFromDecl = classMatch[1];
-    const base = classMatch[2] || null;
-    const lineage = parseClassLineage(src, classNameFromDecl, classMatch.index);
-
-    const define = parseDefine(src);
-    const className = define.className || classNameFromDecl;
-
-    // Slice the class body by brace balance from the first `{` after the class match.
-    const bodyOpen = src.indexOf("{", classMatch.index + classMatch[0].length);
-    const body = bodyOpen >= 0 ? sliceBalanced(src, bodyOpen) : "";
-
-    const fields = [];
-    const methods = [];
-    const helpers = [];
-
-    const lineOffsets = buildLineOffsets(text);
-    const bodyStartLine = bodyOpen >= 0 ? lineForOffset(lineOffsets, bodyOpen) : 1;
-
-    const rawLines = body.split("\n");
-    const bodyOffsets = buildLineOffsets(body);
-    let pending = [];
-    let pendingDoc = "";
-    let lineNo = bodyStartLine;
-
-    for (let idx = 0; idx < rawLines.length; idx++)
-    {
-        const physicalLine = bodyStartLine + idx;
-        let line = rawLines[idx].trim();
-        if (!line) continue;
-        const statementOffset = bodyOpen + 1 + bodyOffsets[idx] + rawLines[idx].indexOf(line);
-
-        // A decorator whose argument spans lines (e.g. @type.array({\n ... })) must be
-        // joined before stripping, otherwise the tail swallows the following field.
-        while (line.startsWith("@") && !bracketsBalanced(line) && idx + 1 < rawLines.length)
-        {
-            idx++;
-            line += " " + rawLines[idx].trim();
-        }
-
-        // Strip any leading decorators from this physical line.
-        let matchedDecorator = true;
-        while (matchedDecorator && line.length)
-        {
-            const dm = line.match(DECOR_LEAD_RE);
-            if (dm)
-            {
-                if (!pending.length) pendingDoc = attachedJsdoc(text, jsdocs, statementOffset);
-                let namespace = dm[1] === "types" ? "type" : dm[1];
-                let name = dm[2];
-                if (namespace === "object" && { ref: "rootRef", weak: "rootWeak", embed: "root" }[name])
-                {
-                    namespace = "type";
-                    name = { ref: "rootRef", weak: "rootWeak", embed: "root" }[name];
-                }
-                else if (OBJECT_ARRAY_LEAD_RE.test(line))
-                {
-                    // The class is the first argument, as `type.array("X")` takes it.
-                    namespace = "type";
-                    name = "array";
-                }
-                else if (OBJECT_REF_WEAK_LEAD_RE.test(line))
-                {
-                    namespace = "type";
-                    name = "rootRef";
-                }
-                if (namespace === "be")
-                {
-                    pending.push(...beDecoratorRecords(name, dm[3] ? dm[3].slice(1, -1).trim() : ""));
-                    line = line.slice(dm[0].length).trim();
-                    continue;
-                }
-                // `@blue.abstract` is a Carbon pure virtual: Carbon's method stamp
-                // plus implementation status `abstract`.
-                if (namespace === "blue" && name === "abstract")
-                {
-                    pending.push({ ns: "carbon", name: "method", arg: undefined });
-                    namespace = "impl";
-                }
-                // `@blue.attribute` is `@meta.mapAttribute` (Carbon's MAP_ATTRIBUTE exposed
-                // name) stamped as Carbon's; both declare the same stored-member record.
-                // `@blue.property` is `@meta.property` (MAP_PROPERTY*) the same way.
-                else if (namespace === "blue" && (name === "attribute" || name === "property")) namespace = "meta";
-                // Public spelling changes do not change the comparison records.
-                else if (namespace === "blue") namespace = ["method", "renamed", "contextual", "inherit", "mapInterface", "interfaceTable"].includes(name) ? "carbon" : "edit";
-                // `@meta.renamed("X")` marks a Carbon method ported under another name.
-                if (namespace === "meta" && name === "renamed") namespace = "carbon";
-                // The generic flags (`@meta.readwrite`, ...) set the same edit record without the Carbon stamp.
-                if (namespace === "meta" && Object.hasOwn(EDIT_DECORATOR_FLAGS, name)) namespace = "edit";
-                if (namespace === "meta" && (name === "ours" || name === "reason" || IMPLEMENTATION_STATUS_NAMES.has(name)))
-                {
-                    namespace = "impl";
-                    if (name === "ours") name = "custom";
-                }
-                pending.push({
-                    ns: namespace,
-                    name,
-                    arg: dm[3] ? dm[3].slice(1, -1).trim() : undefined
-                });
-                line = line.slice(dm[0].length).trim();
-            }
-            else
-            {
-                matchedDecorator = false;
-            }
-        }
-        if (!line) continue;
-
-        // Accumulate a full statement (field decls / methods may span lines).
-        let stmt = line;
-        let consumed = idx;
-        while (!statementComplete(stmt) && consumed + 1 < rawLines.length)
-        {
-            consumed++;
-            stmt += " " + rawLines[consumed].trim();
-        }
-        idx = consumed;
-
-        const handled = handleStatement(stmt, pending, physicalLine, fields, methods, helpers, pendingDoc);
-        void handled;
-        pending = [];
-        pendingDoc = "";
-        void lineNo;
-    }
-
-    return { className, jsClassName: classNameFromDecl, base, lineage, define, fields, methods, helpers, generated };
-}
-
-// Two spellings, because the runtime has two. `@meta.define({ ... })` is the
-// decorator; `meta.define(Class, { ... })` is the same metadata as a call,
-// used where a file must stay parseable by raw Node - the abstraction layer is
-// imported straight from source by its tests, and decorator syntax would break
-// every one of them. A tool that reads only the decorator sees the whole AL as
-// undeclared.
-//
-// `carbon` NAMES THE DONOR when the JS class name is not the Carbon one. The AL
-// carries a backend suffix its donor does not have - Carbon compiles one backend
-// so its stub and metal classes are both `TrinityALImpl::Tr2TextureAL`, while we
-// ship every backend together - so `Tr2TextureALStub` declares
-// `carbon: "Tr2TextureAL"` and that is what a schema lookup should follow.
-// `modelledOn` is the deliberate opposite: a class that does NOT replicate its
-// donor, and should not be compared against one.
-function parseDefine(src)
-{
-    // `blue.define` stamps a Carbon class, `meta.define` declares ours; `donors`
-    // names the Carbon class a renamed port replicates (blue) or the classes ours is built from (meta).
-    // § 00 forms: `be.define`, `be.interface` and `meta.carbon` take the registered name, as a decorator or as the call `be.define("X")(Class)`;
-    // `blue.define` and `meta.define` stay readable.
-    const decorator = src.match(/@(?:[A-Za-z_$][\w$]*\.)*(type|types|meta|blue|be)\.(define|carbon|interface)\(\s*(\{[\s\S]*?\}|"[^"]*"|'[^']*'|[A-Za-z_$][\w$]*)\s*\)/)
-        ?? src.match(/^(meta|be|exposure)\.(define|carbon|interface)\(\s*("[^"]*"|'[^']*')\s*\)\(\s*[A-Za-z_$][\w$]*\s*\)/m);
-    // The call: `meta.define(Class, { ... })` (`be.` for Carbon's). A bare `define(` is any helper of that name.
-    const call = src.match(/(?<![\w$.])(meta|be)\.define\(\s*[A-Za-z_$][\w$]*\s*,\s*(\{[\s\S]*?\})\s*\)/);
-    const match = decorator ?? call;
-    const empty = { className: null, carbon: null, modelledOn: null, blue: false };
-    if (!match) return empty;
-    const verb = decorator ? decorator[2] : "define";
-    const owner = decorator ? decorator[1] : call[1];
-    const blue = owner === "blue" || owner === "be" || owner === "exposure";
-    const arg = (decorator ? decorator[3] : call[2]).trim();
-    if (arg.startsWith("{"))
-    {
-        const nameMatch = arg.match(/\bname\s*:\s*["']([^"']+)["']/);
-        const carbonMatch = arg.match(/\bcarbon\s*:\s*["']([^"']+)["']/);
-        const modelledMatch = arg.match(/\bmodelledOn\s*:\s*["']([^"']+)["']/);
-        const donorMatch = arg.match(/\bdonors\s*:\s*\[\s*["']([^"']+)["']/);
-        // A qualified donor keeps only its class: `ImageIO::BitmapDimensions`
-        // is catalogued as `BitmapDimensions`.
-        const donor = donorMatch ? donorMatch[1].split("::").pop() : null;
-        return {
-            className: nameMatch ? nameMatch[1] : null,
-            carbon: carbonMatch ? carbonMatch[1].split("::").pop() : blue ? donor : null,
-            modelledOn: modelledMatch ? modelledMatch[1].split("::").pop() : blue ? null : donor,
-            blue
-        };
-    }
-    if (arg.startsWith('"') || arg.startsWith("'"))
-    {
-        const name = arg.slice(1, -1);
-        return { ...empty, className: name, carbon: verb === "carbon" ? name.split("::").pop() : null, blue };
-    }
-    // Identifier -> resolve `const <ID> = "...";`
-    const constMatch = src.match(new RegExp(`const\\s+${arg}\\s*=\\s*["']([^"']+)["']`));
-    return { ...empty, className: constMatch ? constMatch[1] : null, blue };
-}
-
-function handleStatement(stmt, pending, line, fields, methods, helpers, jsdoc)
-{
-    const trimmed = stmt.trim();
-
-    // Static members and constructors are helpers, not instance declarations.
-    if (/^(?:static|constructor)\b/.test(trimmed))
-    {
-        const nameMatch = trimmed.match(/(?:static)?\s*([A-Za-z_$][\w$]*)/);
-        if (nameMatch) helpers.push(nameMatch[1]);
-        return false;
-    }
-
-    const accessorMatch = trimmed.match(/^(get|set)\s+(#?[A-Za-z_$][\w$]*|\[[^\]]+\])\s*\(/);
-    if (accessorMatch)
-    {
-        const key = normalizeFieldName(accessorMatch[2]);
-        helpers.push(key);
-        const field = buildParsedField(key, null, "", pending, line, "property");
-        const previous = fields.find(item => item.role === field.role && item.key === key);
-        if (previous)
-        {
-            // The two JS accessors describe the same live property. They must
-            // not merge with a stored member exposing the same Blue name.
-            if (pending.some(d => d.ns === "meta" && (d.name === "member" || d.name === "property")))
-            {
-                previous.name = field.name;
-                if (field.index !== undefined) previous.index = field.index;
-            }
-            previous.kinds = [...new Set([...previous.kinds, ...field.kinds])];
-            previous.ioNames = [...new Set([...previous.ioNames, ...field.ioNames])];
-            previous.editFlags = [...new Set([...previous.editFlags, ...field.editFlags])];
-            previous.kind ||= field.kind;
-            previous.typeArg ||= field.typeArg;
-            previous.type ||= field.type;
-            previous.enumArg ||= field.enumArg;
-            previous.hasType ||= field.hasType;
-            previous.hasIo ||= field.hasIo;
-            previous.notify ||= field.notify;
-            previous.propertyDeclared ||= field.propertyDeclared;
-            previous.persisted ||= field.persisted;
-            previous[accessorMatch[1]] = true;
-            derivePropertyFlags(previous);
-        }
-        else
-        {
-            field[accessorMatch[1]] = true;
-            derivePropertyFlags(field);
-            fields.push(field);
-        }
-        return true;
-    }
-
-    const fieldMatch = trimmed.match(FIELD_RE);
-    if (fieldMatch)
-    {
-        fields.push(buildParsedField(
-            normalizeFieldName(fieldMatch[1]),
-            fieldMatch[2] ? fieldMatch[2].trim() : null,
-            fieldMatch[3].trim(),
-            pending,
-            line,
-            /^accessor\s/.test(trimmed) ? "property" : "member"
-        ));
-        return true;
-    }
-
-    const methodMatch = trimmed.match(METHOD_RE);
-    if (methodMatch)
-    {
-        const name = normalizeFieldName(methodMatch[1]);
-        helpers.push(name);
-        methods.push(buildParsedMethod(name, pending, line, jsdoc, jsParameterNames(trimmed)));
-        return false;
-    }
-
-    const nameMatch = trimmed.match(/^([A-Za-z_$][\w$]*)/);
-    if (nameMatch) helpers.push(nameMatch[1]);
-    return false;
-}
-
-const BE_FLAG_DECORATORS = { READ: "read", WRITE: "write", READWRITE: "readwrite", NOTIFY: "notify", HIDDEN: "hidden", PERSIST: "persist", RPERSIST: "rpersist", PERSISTONLY: "persistOnly" };
-
-/**
- * One `@be.*` decorator as the records its legacy spelling produced: the flag expression becomes the `edit` decorators,
- * the exposed name and index become the member or property declaration, a method row becomes the Carbon method stamp.
- */
-function beDecoratorRecords(name, argText)
-{
-    const args = splitTopLevelArgs(argText);
-    const flagRecords = expression => [ ...String(expression || "").matchAll(/\bbe\.([A-Z]+)\b/g) ]
-        .filter(match => BE_FLAG_DECORATORS[match[1]])
-        .map(match => ({ ns: "edit", name: BE_FLAG_DECORATORS[match[1]], arg: undefined }));
-    if (name === "mapAttribute") return [ ...flagRecords(args[0]), { ns: "meta", name: "attribute", arg: args[1] } ];
-    if (name === "mapAttributeWithChooser") return [ ...flagRecords(args[0]), { ns: "meta", name: "attribute", arg: args[2] } ];
-    if (name === "mapAttribute__Index") return [ ...flagRecords(args[0]), { ns: "meta", name: "attribute", arg: `${args[1]}, { index: ${args[2]} }` } ];
-    if (name === "mapProperty" || name === "mapPropertyReadOnly") return [ { ns: "meta", name: "property", arg: args[0] } ];
-    if (name === "mapPropertyPersisted") return [ { ns: "meta", name: "property", arg: `${args[0] ?? "undefined"}, { persisted: true }` } ];
-    if (name.startsWith("mapMethod")) return [ { ns: "carbon", name: "method", arg: undefined } ];
-    return [];
-}
-
-function buildParsedField(key, annotation, initializer, pending, line, defaultRole)
-{
-    // enum/hideInherited describe a type declaration, and binary its storage, but none is a type kind.
-    const typeDecorators = pending.filter(d => d.ns === "type"
-        && d.name !== "define" && d.name !== "enum" && d.name !== "hideInherited" && d.name !== "binary");
-    const binary = pending.some(d => d.ns === "type" && d.name === "binary");
-    const ioDecorators = pending.filter(d => d.ns === "edit");
-    const enumDecorators = pending.filter(d => (d.ns === "type" || d.ns === "schema") && d.name === "enum");
-    const declaration = pending.find(d => d.ns === "meta" && (d.name === "attribute" || d.name === "property"));
-    const args = declaration?.arg === undefined ? [] : splitTopLevelArgs(declaration.arg);
-    // `property(undefined, { persisted: true })` keeps the accessor key as its name.
-    const name = args.length && args[0] !== "undefined" ? stripQuotes(args[0]) : key;
-    const index = args[1]?.match(/\bindex\s*:\s*(\d+)/);
-    const propertyDeclared = declaration?.name === "property";
-    const persisted = propertyDeclared && /\bpersisted\s*:\s*true\b/.test(args[1] || "");
-    const typeDecorator = typeDecorators[0];
-    const collection = ["list", "array"].includes(typeDecorator?.name);
-    const typeArgs = typeDecorator?.arg === undefined ? []
-        : collection ? splitTopLevelArgs(typeDecorator.arg) : [typeDecorator.arg];
-    const typeOptions = collection && typeArgs[1] ? parseTypeArg(typeArgs[1]) : null;
-    // resource is authoring syntax for one canonical object reference fact,
-    // not a distinct runtime kind or an edit/persistence flag.
-    const resource = typeDecorator?.name === "resource";
-    const kind = resource ? "rootRef" : typeDecorator?.name || null;
-    const typeArg = typeArgs.length ? parseTypeArg(typeArgs[0]) : null;
-    return {
-        name,
-        key,
-        role: declaration ? (declaration.name === "attribute" ? "member" : declaration.name) : defaultRole,
-        ...(index ? { index: Number(index[1]) } : {}),
-        annotation,
-        line,
-        kinds: typeDecorators.map(d => d.name === "resource" ? "rootRef" : d.name),
-        kind,
-        typeArg,
-        ...(binary ? { binary: true } : {}),
-        ...(resource ? { type: { kind: "rootRef", className: typeArg, runtimeOnly: true } } : {}),
-        ...(typeOptions && Object.hasOwn(typeOptions, "structure") ? { structure: typeOptions.structure } : {}),
-        ioNames: ioDecorators.filter(d => d.name !== "notify").map(d => d.name),
-        notify: ioDecorators.some(d => d.name === "notify"),
-        editFlags: actualEditFlags(ioDecorators.map(d => d.name)),
-        enumArg: (() => {
-            const enumDecorator = enumDecorators[0];
-            return enumDecorator && enumDecorator.arg !== undefined ? stripQuotes(enumDecorator.arg) : null;
-        })(),
-        hasType: typeDecorators.length > 0,
-        hasIo: ioDecorators.length > 0,
-        ...(propertyDeclared ? { propertyDeclared: true, persisted } : {}),
-        default: parseJsDefault(initializer, kind)
-    };
-}
-
-/**
- * A declared property's flags are derived, never written (runtime
- * VarEntry.create__Member's property rows; BlueExposureMacrosPython.h:182-230):
- * READ, WRITE when it has a setter, PERSIST when persisted.
- */
-function derivePropertyFlags(field)
-{
-    if (!field.propertyDeclared) return;
-    field.editFlags = EDIT_FLAG_ORDER.filter(flag => flag === "READ"
-        || (flag === "WRITE" && field.set === true)
-        || (flag === "PERSIST" && field.persisted));
-    field.ioNames = editDecoratorsFor(field.editFlags);
-    field.hasIo = true;
-}
-
-/** Returns only the real JSDoc immediately preceding this decorator run. */
-function attachedJsdoc(source, docs, offset)
-{
-    for (let index = docs.length - 1; index >= 0; index--)
-    {
-        const doc = docs[index];
-        if (doc.end > offset) continue;
-        return source.slice(doc.end, offset).trim() ? "" : doc.text;
-    }
-    return "";
-}
-
-/** Accepts a nonempty status-matching prose paragraph before JSDoc tags. */
-function hasJsdocReason(doc, statuses)
-{
-    const paragraphs = [];
-    let paragraph = [];
-    for (const raw of String(doc ?? "").split("\n"))
-    {
-        const line = raw.trim().replace(/^\*\s?/u, "").trim();
-        if (line.startsWith("@")) break;
-        if (!line)
-        {
-            paragraphs.push(paragraph.join(" "));
-            paragraph = [];
-        }
-        else paragraph.push(line);
-    }
-    paragraphs.push(paragraph.join(" "));
-    return paragraphs.some(text =>
-    {
-        const match = text.match(/^(Adapted|Custom):\s*(\S.*)$/u);
-        return match && statuses.includes(match[1].toLowerCase());
-    });
-}
-
-/**
- * Parameter names of a method statement, for overload matching by arity.
- * @param {string} statement The method's first statement text.
- * @returns {string[]} Parameter names; a rest parameter keeps its `...`.
- */
-function jsParameterNames(statement)
-{
-    const open = statement.indexOf("(");
-    if (open < 0) return [];
-    let depth = 0, end = -1;
-    for (let i = open; i < statement.length; i++)
-    {
-        if ("([{".includes(statement[i])) depth++;
-        else if (")]}".includes(statement[i]) && --depth === 0) { end = i; break; }
-    }
-    const list = statement.slice(open + 1, end < 0 ? undefined : end).trim();
-    if (!list) return [];
-    const parts = [];
-    let current = "";
-    depth = 0;
-    for (const char of list)
-    {
-        if ("([{".includes(char)) depth++;
-        else if (")]}".includes(char)) depth--;
-        if (char === "," && depth === 0) { parts.push(current); current = ""; continue; }
-        current += char;
-    }
-    parts.push(current);
-    return parts.map(part => part.split("=")[0].trim()).filter(Boolean);
-}
-
-function buildParsedMethod(name, pending, line, jsdoc, parameters = [])
-{
-    const carbonDecorators = pending.filter(d => d.ns === "carbon");
-    const implDecorators = pending.filter(d => d.ns === "impl");
-    const implStatusNames = implDecorators
-        .map(d => d.name)
-        .filter(name => IMPLEMENTATION_STATUS_NAMES.has(name));
-    return {
-        name,
-        line,
-        parameters,
-        carbonNames: carbonDecorators.map(d => d.name),
-        carbonOriginalNames: carbonDecorators
-            .filter(d => d.name === "renamed" && d.arg !== undefined)
-            .map(d => stripQuotes(d.arg)),
-        implNames: implDecorators.map(d => d.name),
-        implStatusNames,
-        hasCarbon: carbonDecorators.some(d => d.name === "method" || d.name === "renamed"),
-        hasImpl: implStatusNames.length > 0,
-        hasReason: hasJsdocReason(jsdoc, implStatusNames) || implDecorators.some(d => d.name === "reason")
-    };
-}
-
-const IMPLEMENTATION_STATUS_NAMES = new Set([
-    "abstract",
-    "adapted",
-    "custom",
-    "implemented",
-    "noop",
-    "notImplemented",
-    "notSupported"
-]);
-
-function normalizeFieldName(rawName)
-{
-    if (rawName.startsWith("["))
-    {
-        const inner = rawName.slice(1, -1).trim();
-        return stripQuotes(inner);
-    }
-    return rawName;
-}
-
-// A @type decorator argument is either a quoted/bare name or an options object
-// (e.g. @type.array({ kind: "root", className: "Tr2CurveScalarKey" })).
-function parseTypeArg(value)
-{
-    const trimmed = String(value).trim();
-    if (trimmed.startsWith("{") && trimmed.endsWith("}"))
-    {
-        try { return JSON.parse(trimmed); }
-        catch { /* Hand-authored descriptors may use unquoted keys. */ }
-        // Parse only data literals, never evaluate decorator source. Retain
-        // every descriptor key, including nested item/value descriptors.
-        const result = {};
-        for (const entry of splitTopLevelArgs(trimmed.slice(1, -1)))
-        {
-            if (!entry.trim()) continue;
-            const match = entry.match(/^\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[A-Za-z_$][\w$]*)\s*:\s*([\s\S]+)$/);
-            if (!match) return trimmed;
-            Object.defineProperty(result, stripQuotes(match[1]), {
-                value: parseTypeArg(match[2]), enumerable: true, configurable: true, writable: true
-            });
-        }
-        return result;
-    }
-    if (trimmed.startsWith("[") && trimmed.endsWith("]"))
-    {
-        return splitTopLevelArgs(trimmed.slice(1, -1)).filter(part => part.trim()).map(parseTypeArg);
-    }
-    if (trimmed === "true") return true;
-    if (trimmed === "false") return false;
-    if (trimmed === "null") return null;
-    if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) return Number(trimmed);
-    if (trimmed.startsWith('"'))
-    {
-        try { return JSON.parse(trimmed); }
-        catch { return trimmed; }
-    }
-    return stripQuotes(trimmed);
-}
-
-// Emitted decorator aliases: a built-in value name in a collection remains
-// a value; only class names denote references.
-const TYPE_ARG_KIND_ALIASES = Object.freeze({
-    bool: "boolean", float: "float32", double: "float64",
-    vec2: "vector2", vec3: "vector3", vec4: "vector4",
-    quat: "quaternion", mat3: "matrix3", mat4: "matrix4"
-});
-
-function normalizedTypeArg(value, collection = false)
-{
-    if (collection && typeof value === "string")
-    {
-        const kind = TYPE_ARG_KIND_ALIASES[value] || value;
-        const known = KNOWN_TYPE_KINDS.has(value) || Object.values(TYPE_ARG_KIND_ALIASES).includes(kind) || kind === "enum";
-        value = known ? { kind } : { kind: "rootRef", className: value };
-    }
-    if (typeof value === "string") return stripStructureSuffix(value);
-    if (Array.isArray(value)) return value.map(item => item && typeof item === "object" ? normalizedTypeArg(item) : item);
-    if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key,
-        key === "className" ? stripStructureSuffix(value[key])
-            : key === "kind" ? TYPE_ARG_KIND_ALIASES[value[key]] || value[key]
-            : key === "itemType" || key === "valueType" ? normalizedTypeArg(value[key], true)
-            : value[key] && typeof value[key] === "object" ? normalizedTypeArg(value[key]) : value[key]
-    ]));
-}
-
-// Layouts are exact ABI data: normalize key order only, never member order,
-// names, offsets, widths, or padding.
-function normalizedStructure(value)
-{
-    if (Array.isArray(value)) return value.map(normalizedStructure);
-    if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalizedStructure(value[key])]));
-}
-
-function stripQuotes(value)
-{
-    const trimmed = String(value).trim();
-    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
-    {
-        return trimmed.slice(1, -1);
-    }
-    return trimmed;
-}
-
 const HELPER_CREATE_DEFAULT = {
     vec2: [0, 0], vec3: [0, 0, 0], vec4: [0, 0, 0, 0], quat: [0, 0, 0, 1],
     mat3: IDENTITY_MAT3, mat4: IDENTITY_MAT4
 };
-
-// Parse a JS initializer expression into { determinate, value } | { determinate:false, raw }.
-function parseJsDefault(raw, kind)
-{
-    const trimmed = String(raw).trim();
-    if (trimmed === "") return { determinate: false, raw: "" };
-
-    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
-    {
-        return { determinate: true, value: stripQuotes(trimmed) };
-    }
-    if (trimmed === "true") return { determinate: true, value: true };
-    if (trimmed === "false") return { determinate: true, value: false };
-    if (trimmed === "null") return { determinate: true, value: null };
-    if (trimmed === "undefined") return { determinate: true, value: null };
-    if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) return { determinate: true, value: Number(trimmed) };
-    if (/^-?\d+n$/.test(trimmed)) return { determinate: true, value: Number(trimmed.slice(0, -1)) };
-
-    if (trimmed.startsWith("["))
-    {
-        const inner = trimmed.slice(1, -1).trim();
-        if (inner === "") return { determinate: true, value: [] };
-        const parts = splitTopLevelArgs(inner);
-        if (parts.every(part => /^-?(?:\d+\.?\d*|\.\d+)$/.test(part)))
-        {
-            return { determinate: true, value: parts.map(Number) };
-        }
-        return { determinate: false, raw: trimmed };
-    }
-
-    if (/^new\s+Map\s*\(\s*\)$/.test(trimmed)) return { determinate: true, value: { __container: "map" } };
-    if (/^new\s+Set\s*\(\s*\)$/.test(trimmed)) return { determinate: true, value: { __container: "set" } };
-    const factoryMatch = trimmed.match(/^new\s+([A-Za-z_$][\w$]*)\s*\(\s*\)$/);
-    if (factoryMatch) return { determinate: true, value: { __factory: factoryMatch[1] } };
-
-    const createMatch = trimmed.match(/^(vec2|vec3|vec4|quat|mat3|mat4)\.create\(\s*\)$/);
-    if (createMatch)
-    {
-        return { determinate: true, value: HELPER_CREATE_DEFAULT[createMatch[1]].slice() };
-    }
-    // color.createLinear is current; vec4.createLinear is the pre-2026-09-08
-    // spelling still present in older hand files.
-    if (/^(?:color|vec4)\.createLinear\(\s*\)$/.test(trimmed))
-    {
-        return { determinate: true, value: [0, 0, 0, 1] };
-    }
-    const fromValuesMatch = trimmed.match(/^(?:vec2|vec3|vec4|quat|mat3|mat4)\.fromValues\(([^)]*)\)$/);
-    if (fromValuesMatch)
-    {
-        const parts = splitTopLevelArgs(fromValuesMatch[1]);
-        if (parts.every(part => /^-?(?:\d+\.?\d*|\.\d+)$/.test(part)))
-        {
-            return { determinate: true, value: parts.map(Number) };
-        }
-    }
-    const numMatch = trimmed.match(/^num\.[a-z0-9]+\(\s*(-?[\d.]+)\s*\)$/i);
-    if (numMatch) return { determinate: true, value: Number(numMatch[1]) };
-
-    void kind;
-    return { determinate: false, raw: trimmed };
-}
-
-function buildLineOffsets(text)
-{
-    const offsets = [0];
-    for (let i = 0; i < text.length; i++)
-    {
-        if (text[i] === "\n") offsets.push(i + 1);
-    }
-    return offsets;
-}
-
-function lineForOffset(offsets, offset)
-{
-    let lo = 0;
-    let hi = offsets.length - 1;
-    while (lo < hi)
-    {
-        const mid = (lo + hi + 1) >> 1;
-        if (offsets[mid] <= offset) lo = mid;
-        else hi = mid - 1;
-    }
-    return lo + 1;
-}
-
-function sliceBalanced(src, openIndex)
-{
-    let depth = 0;
-    let quote = null;
-    for (let i = openIndex; i < src.length; i++)
-    {
-        const c = src[i];
-        if (quote)
-        {
-            if (c === "\\") { i++; continue; }
-            if (c === quote) quote = null;
-            continue;
-        }
-        if (c === '"' || c === "'" || c === "`") { quote = c; continue; }
-        if (c === "{") depth++;
-        else if (c === "}")
-        {
-            depth--;
-            if (depth === 0) return src.slice(openIndex + 1, i);
-        }
-    }
-    return src.slice(openIndex + 1);
-}
-
-// ---------------------------------------------------------------------------
-// Comparison
-// ---------------------------------------------------------------------------
-
-const STRING_ALIASES = new Set(["string", "path", "expression"]);
-// The wide pair: std::wstring reads Black's wide string table, so it never matches a narrow kind.
-const WIDE_STRING_ALIASES = new Set(["wstring", "wpath"]);
-const LIST_ALIASES = new Set(["list", "array"]);
 
 // Explicit expected records may carry the canonical reference descriptor.
 // Keep it intact while adapting to the tool's existing kind/typeArg view;
@@ -3376,781 +2576,6 @@ function explicitReferenceField(field)
     return field.type?.kind === "rootRef"
         ? { ...field, kind: "rootRef", typeArg: field.type.className ?? null }
         : field;
-}
-
-// Returns { match:boolean, info?:string }
-function kindsCompatible(expected, actualKind)
-{
-    const expKind = expected.kind;
-    if (expKind === actualKind) return { match: true };
-    if (STRING_ALIASES.has(expKind) && STRING_ALIASES.has(actualKind)) return { match: true };
-    if (WIDE_STRING_ALIASES.has(expKind) && WIDE_STRING_ALIASES.has(actualKind)) return { match: true };
-    if (LIST_ALIASES.has(expKind) && LIST_ALIASES.has(actualKind)) return { match: true };
-    // vec4 <-> quat only when schema field is rotation-like (i.e. expected kind is quat).
-    if (expKind === "quat" && actualKind === "vec4") return { match: true };
-    if (expKind === "vec4" && actualKind === "quat") return { match: false };
-    // color <-> vec4 is an info-level compatibility.
-    if ((expKind === "color" && actualKind === "vec4") || (expKind === "vec4" && actualKind === "color"))
-    {
-        return { match: true, info: "color≈vec4" };
-    }
-    // enum expected (int32) accepts int32/uint32 in file.
-    if (expected.enumType && (actualKind === "int32" || actualKind === "uint32")) return { match: true };
-    return { match: false };
-}
-
-function defaultsEqual(a, b)
-{
-    if (Array.isArray(a) && Array.isArray(b))
-    {
-        if (a.length !== b.length) return false;
-        return a.every((value, index) => Object.is(Number(value), Number(b[index])));
-    }
-    if (a && b && typeof a === "object" && typeof b === "object" && a.__container && b.__container)
-    {
-        return a.__container === b.__container;
-    }
-    if (a && b && typeof a === "object" && typeof b === "object" && a.__factory && b.__factory)
-    {
-        return a.__factory === b.__factory;
-    }
-    if (typeof a === "number" && typeof b === "number") return Object.is(a, b);
-    return Object.is(a, b);
-}
-
-/**
- * Compare expected fields and methods against a parsed class file.
- * Returns { class, family, schemaPath, filePath, shapeHash, fields, methods, summary, fallback }.
- */
-export function compareClass(expected, parsed, options = {})
-{
-    const allowExtra = Boolean(options.allowExtra);
-    const strict = Boolean(options.strict);
-    const strictIo = Boolean(options.strictIo) || strict;
-    const strictDefaults = Boolean(options.strictDefaults) || strict;
-
-    const meta = expected.meta || {};
-    const results = [];
-    addClassPolicyResults(results, meta, parsed, options);
-
-    // File fields that carry a @type or @io decorator are "data" fields.
-    const dataFields = parsed.fields.filter(field => field.hasType || field.hasIo);
-    const dataByName = new Map(dataFields.map(field => [fieldIdentity(field), field]));
-    const undecoratedByName = new Map(parsed.fields.filter(field => !field.hasType && !field.hasIo).map(field => [fieldIdentity(field), field]));
-
-    // Interface / no-field fallback: never silently pass.
-    if (expected.fallback)
-    {
-        for (const field of dataFields)
-        {
-            results.push(makeExtraResult(field, allowExtra, strict));
-        }
-        const methodResults = compareStructure(results, expected, parsed, options);
-        const summary = summarize([...results, ...methodResults]);
-        return {
-            class: meta.className || parsed.className || null,
-            family: meta.family || null,
-            shapeHash: meta.shapeHash || null,
-            fields: results,
-            methods: methodResults,
-            summary,
-            fallback: expected.fallback
-        };
-    }
-
-    const expectedByName = new Map(expected.fields.map(explicitReferenceField).map(field => [fieldIdentity(field), field]));
-    const names = new Set([...expectedByName.keys(), ...dataByName.keys()]);
-
-    for (const identity of [...names].sort())
-    {
-        const exp = expectedByName.get(identity) || null;
-        const act = dataByName.get(identity) || null;
-        const name = (exp || act).name;
-
-        if (exp && !act)
-        {
-            const undecorated = undecoratedByName.get(identity);
-            if (undecorated)
-            {
-                results.push({
-                    name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                    notes: ["missing-type-decorator: field present but has no @type decorator"],
-                    expected: exportExpected(exp),
-                    actual: { type: null, io: null, default: null, line: undecorated.line }
-                });
-                continue;
-            }
-            results.push({
-                name, verdict: "missing-in-file", severity: "error", symbol: "cross",
-                notes: [`schema expects @type.${exp.kind}${exp.typeArg ? `("${exp.typeArg}")` : ""} ${name}${exp.member ? ` (${exp.member})` : ""} [${exp.flags.join(", ")}]`],
-                expected: exportExpected(exp),
-                actual: null
-            });
-            continue;
-        }
-
-        if (!exp && act)
-        {
-            results.push(makeExtraResult(act, allowExtra, strict));
-            continue;
-        }
-
-        // Both present.
-        const notes = [...(exp.notes || [])];
-        let verdict = "match";
-        let severity = "ok";
-
-        if (act.kinds.length > 1)
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [`multiple-type-decorators: [${act.kinds.map(k => `@type.${k}`).join(", ")}]`],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-        if (act.kind && !KNOWN_TYPE_KINDS.has(act.kind))
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [`unknown-type-kind: @type.${act.kind}`],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-        if (!act.kind)
-        {
-            // Decorated with @io only, no @type.
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: ["missing-type-decorator: field has @io but no @type"],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-
-        const compat = kindsCompatible(exp, act.kind);
-        if (!compat.match)
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [`schema expects @type.${exp.kind}, file has @type.${act.kind}`],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-        if (compat.info) notes.push(compat.info);
-
-        if ((exp.binary === true) !== (act.binary === true))
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [`binary block differs: schema ${exp.binary === true} vs file ${act.binary === true}`],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-
-        const expectedRuntimeOnly = exp.type?.runtimeOnly === true;
-        const actualRuntimeOnly = act.type?.runtimeOnly === true;
-        if (expectedRuntimeOnly !== actualRuntimeOnly)
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [`runtime-only reference differs: schema ${expectedRuntimeOnly} vs file ${actualRuntimeOnly}`],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-
-        // typeArg comparison (rootRef/struct/rawStruct/list item). Carbon's generated
-        // "<Item>Structure" wrappers are the same runtime item type.
-        if (exp.typeArg && act.typeArg
-            && JSON.stringify(normalizedTypeArg(exp.typeArg, ["list", "array", "map", "set"].includes(exp.kind)))
-                !== JSON.stringify(normalizedTypeArg(act.typeArg, ["list", "array", "map", "set"].includes(act.kind))))
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [`item/ref type differs: schema ${JSON.stringify(exp.typeArg)} vs file ${JSON.stringify(act.typeArg)}`],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-        if (exp.typeArg && !act.typeArg)
-        {
-            if (exp.structure || expectedRuntimeOnly)
-            {
-                results.push({
-                    name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                    notes: [exp.structure ? "native structure collection item type missing in file"
-                        : "runtime-only reference class missing in file"],
-                    expected: exportExpected(exp),
-                    actual: exportActual(act)
-                });
-                continue;
-            }
-            notes.push(`item/ref type "${exp.typeArg}" unspecified in file`);
-        }
-
-        // A structList's layout lives on its record class (meta.struct), not on the declaration.
-        if (exp.kind !== "structList"
-            && JSON.stringify(normalizedStructure(exp.structure || null)) !== JSON.stringify(normalizedStructure(act.structure || null)))
-        {
-            results.push({
-                name, verdict: "type-mismatch", severity: "error", symbol: "cross",
-                notes: [!act.structure ? "native structure layout missing in file"
-                    : !exp.structure ? "native structure layout is not declared by schema"
-                        : "native structure layout differs (name, stride, members, offsets or types)"],
-                expected: exportExpected(exp),
-                actual: exportActual(act)
-            });
-            continue;
-        }
-
-        // enum meta.
-        if (exp.enumType && !act.enumArg)
-        {
-            notes.push(`expected @type.enum("${exp.enumRegisteredName || exp.enumType}")`);
-        }
-        else if (exp.enumType && act.enumArg && exp.enumType !== act.enumArg && exp.enumRegisteredName !== act.enumArg)
-        {
-            notes.push(`enum type differs: schema "${exp.enumType}" vs file "${act.enumArg}"`);
-        }
-
-        // Edit flags: the exact Be::EDITFLAGS set, compared both ways.
-        // A base member whose subclasses expose it differently has no one
-        // answer; the disagreement is reported instead of a mismatch.
-        let missingIo = false;
-        const missingFlags = exp.editFlags.filter(flag => !act.editFlags.includes(flag));
-        const extraFlags = act.editFlags.filter(flag => !exp.editFlags.includes(flag));
-        if (exp.editFlagConflict)
-        {
-            const views = exp.editFlagConflict
-                .map(item => `${item.exposers.join(", ")} [${item.editFlags.join(", ")}]`)
-                .join("; ");
-            notes.push(`subclass exposures disagree on edit flags: ${views}`);
-        }
-        else if (missingFlags.length || extraFlags.length)
-        {
-            missingIo = true;
-            // A property's flags come from its accessors and `persisted`, not flag decorators.
-            const wanted = renderExposureRow(exp) || "none";
-            const had = act.propertyDeclared
-                ? `@be.${act.persisted ? "mapPropertyPersisted" : act.set ? "mapProperty" : "mapPropertyReadOnly"}() with ${act.set ? "getter and setter" : "getter only"}`
-                : act.editFlags.length ? `@be.mapAttribute(${renderFlagExpression(act.editFlags)})` : "none";
-            const parts = [];
-            if (missingFlags.length) parts.push(`missing ${missingFlags.join(", ")}`);
-            if (extraFlags.length) parts.push(`extra ${extraFlags.join(", ")}`);
-            notes.push(`edit-flags differ (${parts.join("; ")}): schema flags [${exp.flags.join(", ")}] expect ${wanted}; file has ${had}`);
-        }
-
-        // default.
-        let wrongDefault = false;
-        let info = false;
-        const schemaHasConcreteDefault = exp.default.determinate && exp.default.source !== "canonical";
-        if (exp.role === "property")
-        {
-            // A live getter has no stored field initializer to compare.
-        }
-        else if (!act.default.determinate)
-        {
-            info = true;
-            notes.push("file default indeterminate (not compared)");
-        }
-        else if (schemaHasConcreteDefault)
-        {
-            if (!defaultsEqual(exp.default.value, act.default.value))
-            {
-                wrongDefault = true;
-                notes.push(`wrong-default: schema ${formatValue(exp.default.value)} vs file ${formatValue(act.default.value)}`);
-            }
-        }
-        else if (exp.default.determinate && !defaultsEqual(exp.default.value, act.default.value))
-        {
-            // Schema gave no concrete default; the file diverges from the canonical type default.
-            info = true;
-            notes.push(`schema default unspecified; file ${formatValue(act.default.value)} differs from canonical ${formatValue(exp.default.value)}`);
-        }
-        // Member-path / other derivation notes are informational, not drift.
-        if ((exp.notes || []).some(note => note.includes("unresolved member path"))) info = true;
-
-        // Resolve severity/symbol.
-        if (missingIo)
-        {
-            severity = strictIo ? "error" : "warning";
-        }
-        if (wrongDefault)
-        {
-            severity = (strictDefaults ? "error" : (severity === "error" ? "error" : "warning"));
-        }
-        if (severity === "ok" && info) severity = "info";
-
-        const symbol = severity === "error" ? "cross" : severity === "warning" ? "warn" : severity === "info" ? "info" : "ok";
-        verdict = "match";
-
-        results.push({
-            name, verdict, severity, symbol,
-            missingIo, wrongDefault, info,
-            notes,
-            expected: exportExpected(exp),
-            actual: exportActual(act)
-        });
-    }
-
-    const methodResults = compareStructure(results, expected, parsed, options);
-    const summary = summarize([...results, ...methodResults]);
-    return {
-        class: meta.className || parsed.className || null,
-        family: meta.family || null,
-        shapeHash: meta.shapeHash || null,
-        fields: results,
-        methods: methodResults,
-        summary,
-        fallback: null
-    };
-}
-
-/**
- * Method comparison plus the Carbon structure checks a caller supplies:
- * `options.lineage` (deriveCarbonLineage) adds class-level "lineage" results
- * to `results`; `options.overloadSets` (deriveOverloadSets) adds "overload"
- * results and credits `Name__Discriminator` methods to their Carbon name.
- * Maintained files report these as warnings unless `options.reportOnly` is false.
- * @returns {object[]} Method results.
- */
-function compareStructure(results, expected, parsed, options)
-{
-    const reportOnly = options.reportOnly ?? !parsed.generated;
-    if (options.lineage)
-    {
-        results.push(...compareLineage(options.lineage, parsed, {
-            reportOnly, jsChain: options.jsChain, resolveDoc: options.resolveDoc, aliases: options.aliases
-        }));
-    }
-    const overloads = options.overloadSets
-        ? compareOverloads(options.overloadSets, parsed.methods || [], { reportOnly, nativeNames: options.nativeNames })
-        : { results: [], credited: new Set() };
-    return [ ...compareMethods(expected.methods || [], parsed.methods || [], overloads.credited), ...overloads.results ];
-}
-
-function compareMethods(expectedMethods, parsedMethods, credited = new Set())
-{
-    const results = [];
-    const used = new Set();
-
-    for (const expected of expectedMethods)
-    {
-        const actual = parsedMethods.find(method =>
-            !used.has(method) &&
-            (
-                method.name === expected.name ||
-                method.carbonOriginalNames.includes(expected.name)
-            )
-        ) || null;
-
-        if (!actual)
-        {
-            const variants = parsedMethods.filter(method => method.name.replace(/^_/, "").startsWith(`${expected.name}__`)).map(method => method.name);
-            results.push({
-                name: expected.name,
-                verdict: "missing-method",
-                severity: "error",
-                symbol: "cross",
-                notes: [`schema exposes ${expected.name}${expected.target && expected.target !== expected.name ? ` -> ${expected.target}` : ""}`,
-                    ...(variants.length ? [ `overload variants ${variants.join(", ")} exist; the exposed bare name is still required, as the overload router` ] : [])],
-                expected: exportExpectedMethod(expected),
-                actual: null
-            });
-            continue;
-        }
-        used.add(actual);
-
-        const notes = [];
-        const expectsRename = Boolean(expected.target && expected.target !== expected.name);
-        const hasExpectedCarbon = expectsRename
-            ? actual.carbonNames.includes("renamed") && actual.carbonOriginalNames.includes(expected.name)
-            : actual.carbonNames.includes("method");
-
-        if (!actual.hasCarbon || !hasExpectedCarbon)
-        {
-            notes.push(expectsRename
-                ? `expected @meta.renamed("${expected.name}")`
-                : "expected a mapMethod exposure row");
-        }
-        if (actual.implStatusNames.length === 0)
-        {
-            notes.push("expected exactly one implementation-status decorator");
-        }
-        else if (actual.implStatusNames.length > 1)
-        {
-            notes.push(`multiple implementation-status decorators: ${actual.implStatusNames.map(name => `@meta.${name}`).join(", ")}`);
-        }
-        else if (
-            (actual.implStatusNames[0] === "adapted" || actual.implStatusNames[0] === "custom") &&
-            !actual.hasReason
-        )
-        {
-            notes.push(`@meta.${actual.implStatusNames[0]} requires an explanation in the method JSDoc (Adapted: or Custom:)`);
-        }
-
-        const severity = notes.length ? "error" : "ok";
-        results.push({
-            name: expected.name,
-            verdict: notes.length
-                ? (!actual.hasCarbon || !hasExpectedCarbon ? "existing-unexposed-method" : "method-metadata")
-                : "method-match",
-            severity,
-            symbol: severity === "error" ? "cross" : "ok",
-            notes,
-            expected: exportExpectedMethod(expected),
-            actual: exportActualMethod(actual)
-        });
-    }
-
-    for (const method of parsedMethods)
-    {
-        if (used.has(method) || !method.hasCarbon || credited.has(method.name)) continue;
-        results.push({
-            name: method.name,
-            verdict: "additional-carbon-method",
-            severity: "info",
-            symbol: "info",
-            notes: [`Carbon-decorated runtime method is outside this Blue schema (line ${method.line})`],
-            expected: null,
-            actual: exportActualMethod(method)
-        });
-    }
-
-    return results;
-}
-
-function makeExtraResult(field, allowExtra, strict)
-{
-    const severity = allowExtra && !strict ? "warning" : "error";
-    return {
-        name: field.name,
-        verdict: "extra-in-file",
-        severity,
-        symbol: severity === "error" ? "cross" : "warn",
-        notes: [`field not in schema (line ${field.line})`],
-        expected: null,
-        actual: exportActual(field)
-    };
-}
-
-function addClassPolicyResults(results, meta, parsed, options = {})
-{
-    const allowSourceProven = options.sourceProven === undefined ? !parsed.generated : Boolean(options.sourceProven);
-
-    // The base class is compared with Carbon's base list in compareLineage.
-    void allowSourceProven;
-}
-
-function exportExpected(exp)
-{
-    return {
-        name: exp.name,
-        key: exp.key || exp.name,
-        role: exp.role || "member",
-        ...(exp.index === undefined ? {} : { index: exp.index }),
-        getter: exp.getter || null,
-        setter: exp.setter || null,
-        getterReturnType: exp.getterReturnType || null,
-        setterParameterType: exp.setterParameterType || null,
-        type: exp.type || exp.kind,
-        typeArg: exp.typeArg,
-        ...(exp.binary ? { binary: true } : {}),
-        ...(exp.structure ? { structure: exp.structure } : {}),
-        enumType: exp.enumType,
-        io: exp.io,
-        notify: exp.notify,
-        default: exp.default.determinate ? exp.default.value : null,
-        defaultDeterminate: exp.default.determinate,
-        member: exp.member,
-        cppType: exp.cppType,
-        flags: exp.flags
-    };
-}
-
-function exportActual(field)
-{
-    return {
-        name: field.name,
-        key: field.key || field.name,
-        role: field.role || "member",
-        ...(field.index === undefined ? {} : { index: field.index }),
-        type: field.type || field.kind,
-        typeArg: field.typeArg,
-        ...(field.binary ? { binary: true } : {}),
-        ...(field.structure ? { structure: field.structure } : {}),
-        enumArg: field.enumArg,
-        io: field.ioNames.length ? field.ioNames.join("+") : null,
-        notify: field.notify,
-        default: field.default.determinate ? field.default.value : null,
-        defaultDeterminate: field.default.determinate,
-        line: field.line
-    };
-}
-
-function exportExpectedMethod(method)
-{
-    return {
-        blueName: method.name,
-        target: method.target || null,
-        macro: method.macro || null,
-        declaredOn: method.declaredOn || null,
-        interface: method.interface || null,
-        static: method.static ?? null,
-        virtual: method.virtual ?? null,
-        pureVirtual: method.pureVirtual ?? null,
-        returnType: method.returnType || null,
-        parameters: method.parameters || []
-    };
-}
-
-function exportActualMethod(method)
-{
-    return {
-        name: method.name,
-        carbon: method.carbonNames,
-        carbonOriginalNames: method.carbonOriginalNames,
-        implementation: method.implStatusNames,
-        hasReason: method.hasReason,
-        line: method.line
-    };
-}
-
-function summarize(results)
-{
-    const summary = {
-        match: 0,
-        typeMismatch: 0,
-        missingInFile: 0,
-        extraInFile: 0,
-        missingIoFlag: 0,
-        wrongDefault: 0,
-        classPolicy: 0,
-        methodMatch: 0,
-        missingMethod: 0,
-        existingUnexposedMethod: 0,
-        methodMetadata: 0,
-        additionalCarbonMethod: 0,
-        lineage: 0,
-        overload: 0,
-        info: 0,
-        drift: false
-    };
-    for (const result of results)
-    {
-        if (result.verdict === "type-mismatch") summary.typeMismatch++;
-        else if (result.verdict === "missing-in-file") summary.missingInFile++;
-        else if (result.verdict === "extra-in-file") summary.extraInFile++;
-        else if (result.verdict === "class-policy") summary.classPolicy++;
-        else if (result.verdict === "method-match") summary.methodMatch++;
-        else if (result.verdict === "missing-method") summary.missingMethod++;
-        else if (result.verdict === "existing-unexposed-method") summary.existingUnexposedMethod++;
-        else if (result.verdict === "method-metadata") summary.methodMetadata++;
-        else if (result.verdict === "lineage") summary.lineage++;
-        else if (result.verdict === "overload") summary.overload++;
-        else if (result.verdict === "additional-carbon-method")
-        {
-            summary.additionalCarbonMethod++;
-            summary.info++;
-        }
-        else if (result.verdict === "match")
-        {
-            if (result.missingIo) summary.missingIoFlag++;
-            if (result.wrongDefault) summary.wrongDefault++;
-            if (result.info) summary.info++;
-            if (!result.missingIo && !result.wrongDefault && !result.info) summary.match++;
-        }
-        if (result.severity === "error") summary.drift = true;
-    }
-    return summary;
-}
-
-function formatValue(value)
-{
-    if (Array.isArray(value)) return `[${value.join(",")}]`;
-    if (value && typeof value === "object" && value.__container) return `new ${value.__container === "map" ? "Map" : "Set"}()`;
-    if (value && typeof value === "object" && value.__factory) return `new ${value.__factory}()`;
-    return JSON.stringify(value);
-}
-
-// ---------------------------------------------------------------------------
-// Report rendering
-// ---------------------------------------------------------------------------
-
-const SYMBOLS = {
-    ascii: { ok: "OK", warn: "!!", cross: "XX", info: "~~" },
-    unicode: { ok: "✔", warn: "⚠", cross: "✖", info: "~" }
-};
-
-/**
- * Renders a class-check result as either stable JSON or the human diagnostic
- * form.
- */
-export function renderReport(result, options = {})
-{
-    if (options.json)
-    {
-        return JSON.stringify(buildJsonReport(result), null, 2);
-    }
-    return renderHumanReport(result, options);
-}
-
-/**
- * Projects a class-check result into the versioned machine-readable report
- * contract.
- */
-export function buildJsonReport(result)
-{
-    return {
-        tool: "carbon-class",
-        mode: "check",
-        schemaVersion: 1,
-        class: result.class,
-        family: result.family,
-        schemaPath: result.schemaPath || null,
-        filePath: result.filePath || null,
-        shapeHash: result.shapeHash || null,
-        fields: result.fields.map(field => ({
-            name: field.name,
-            verdict: field.verdict,
-            // Lineage and overload results say which check found them.
-            ...(field.kind ? { kind: field.kind } : {}),
-            severity: field.severity,
-            expected: field.expected,
-            actual: field.actual,
-            notes: field.notes || []
-        })),
-        methods: (result.methods || []).map(method => ({
-            name: method.name,
-            verdict: method.verdict,
-            // Lineage and overload results say which check found them.
-            ...(method.kind ? { kind: method.kind } : {}),
-            severity: method.severity,
-            expected: method.expected,
-            actual: method.actual,
-            notes: method.notes || []
-        })),
-        summary: result.summary,
-        fallback: result.fallback || null
-    };
-}
-
-function renderHumanReport(result, options = {})
-{
-    const sym = options.ascii ? SYMBOLS.ascii : SYMBOLS.unicode;
-    const lines = [];
-    lines.push(`carbon-class check ${result.class}`);
-    if (result.schemaPath)
-    {
-        lines.push(`  schema: ${result.schemaPath}${result.family ? ` (family ${result.family})` : ""}${result.shapeHash ? ` shapeHash ${shortHash(result.shapeHash)}` : ""}`);
-    }
-    if (result.filePath)
-    {
-        lines.push(`  file:   ${result.filePath}`);
-    }
-    lines.push("");
-
-    if (result.fallback)
-    {
-        lines.push(`  ${sym.warn} schema carries no field detail — field-level check skipped; recorded shapeHash ${result.shapeHash ? shortHash(result.shapeHash) : "n/a"} (re-run when schema is enriched)`);
-        if (result.fields.length)
-        {
-            lines.push("");
-            for (const field of result.fields)
-            {
-                lines.push(renderFieldLine(field, sym));
-            }
-        }
-        if ((result.methods || []).length)
-        {
-            lines.push("");
-            for (const method of result.methods)
-            {
-                lines.push(renderMethodLine(method, sym));
-            }
-        }
-        lines.push("");
-        lines.push(`  summary: ${summaryLine(result.summary)}`);
-        lines.push(`  result: ${result.summary.drift ? "DRIFT" : "OK (fallback)"}`);
-        return lines.join("\n");
-    }
-
-    for (const field of result.fields)
-    {
-        lines.push(renderFieldLine(field, sym));
-    }
-    if (result.fields.length && (result.methods || []).length) lines.push("");
-    for (const method of result.methods || [])
-    {
-        lines.push(renderMethodLine(method, sym));
-    }
-    lines.push("");
-    lines.push(`  summary: ${summaryLine(result.summary)}`);
-    lines.push(`  result: ${result.summary.drift ? "DRIFT" : "OK"}`);
-    return lines.join("\n");
-}
-
-function renderFieldLine(field, sym)
-{
-    const symbol = sym[field.symbol] || sym.info;
-    const namePad = field.name.padEnd(14);
-    const detail = renderFieldDetail(field);
-    return `  ${symbol} ${namePad} ${detail}`;
-}
-
-function renderMethodLine(method, sym)
-{
-    const symbol = sym[method.symbol] || sym.info;
-    const namePad = `${method.name}()`.padEnd(14);
-    if (method.verdict === "method-match")
-    {
-        const status = method.actual?.implementation?.[0] || "unknown";
-        return `  ${symbol} ${namePad} carbon method  impl:${status}`;
-    }
-    return `  ${symbol} ${namePad} ${method.verdict}${method.kind ? `/${method.kind}` : ""}: ${(method.notes || []).join("; ")}`;
-}
-
-function renderFieldDetail(field)
-{
-    if (field.verdict === "match" && field.expected)
-    {
-        const parts = [`type.${field.expected.type}`];
-        if (field.expected.io) parts.push(`io:${field.expected.io}`);
-        if (field.expected.defaultDeterminate) parts.push(`default ${formatValue(field.expected.default)}`);
-        const base = parts.join("  ");
-        return field.notes && field.notes.length ? `${base}  - ${field.notes.join("; ")}` : base;
-    }
-    return `${field.verdict}${field.kind ? `/${field.kind}` : ""}: ${(field.notes || []).join("; ")}`;
-}
-
-function summaryLine(summary)
-{
-    return [
-        `${summary.match} match`,
-        `${summary.typeMismatch} type-mismatch`,
-        `${summary.missingInFile} missing-in-file`,
-        `${summary.extraInFile} extra-in-file`,
-        `${summary.missingIoFlag} edit-flag mismatch`,
-        `${summary.wrongDefault} wrong-default`,
-        `${summary.classPolicy} class-policy`,
-        `${summary.methodMatch} method-match`,
-        `${summary.missingMethod} missing-method`,
-        `${summary.existingUnexposedMethod} existing-unexposed-method`,
-        `${summary.methodMetadata} method-metadata`,
-        `${summary.additionalCarbonMethod} additional-carbon-method`,
-        `${summary.info} info`
-    ].join(", ");
 }
 
 function shortHash(hash)
@@ -4225,11 +2650,11 @@ function importPathFor(name, options, isJs)
 }
 
 /**
- * Carbon's base list and exposure table as decorator lines and imports.
- * `extends` is the base that carries state; the rest are `@be.inherit`;
- * every exposed class gets `@be.define` and one `@be.mapInterface(...)` per
- * MAP_INTERFACE row; the chain is `@be.exposureChainTo`. A class Carbon cannot place (unimportable name) is named in a
- * review comment instead of being dropped silently.
+ * Carbon's base list and exposure table as the define bag's relations and their imports.
+ * `extends` is the base that carries state; `inherit` is every C++ base, the first included; `interfaces` is one
+ * entry per MAP_INTERFACE row other than IRoot and the class itself, which the define implies; `chainTo` is
+ * EXPOSURE_CHAINTO. A class Carbon cannot place (unimportable name) is named in a review comment instead of being
+ * dropped silently.
  */
 function renderCarbonLineage(lineage, className, options, isJs)
 {
@@ -4245,18 +2670,12 @@ function renderCarbonLineage(lineage, className, options, isJs)
         return from ? name : null;
     };
     const baseClass = take(lineage.extends);
-    const inherit = lineage.inherit.map(take).filter(Boolean);
-    // A class Carbon derives from IRoot directly inherits it too (BLUE_CLASS), though it also extends it.
-    if ((lineage.bases || []).some(base => base.name === "IRoot") && !inherit.includes("IRoot") && take("IRoot")) inherit.unshift("IRoot");
+    // Carbon's C++ base list, in its order, the first included.
+    const inherit = (lineage.bases || []).map(base => take(base.name)).filter(Boolean);
     // IRoot and the class itself come with `be.define`; every other row is written.
     const interfaces = lineage.exposed ? lineage.interfaces.filter(name => name !== "IRoot").map(take).filter(Boolean) : [];
     const chainTo = lineage.exposed ? take(lineage.chainTo) : null;
-    const decorators = [];
-    if (inherit.length) decorators.push(`@be.inherit(${inherit.join(", ")})`);
-    // Carbon's EXPOSURE_BEGIN (`be.define`) adds IRoot and the class itself; every other MAP_INTERFACE row is written.
-    for (const name of interfaces) decorators.push(`@be.mapInterface(${name})`);
-    if (chainTo) decorators.push(`@be.exposureChainTo(${chainTo})`);
-    return { baseClass, exposed: Boolean(lineage.exposed), imports: [ ...imports ].filter(([ , from ]) => from), decorators, review };
+    return { baseClass, exposed: Boolean(lineage.exposed), imports: [ ...imports ].filter(([ , from ]) => from), inherit, interfaces, chainTo, review };
 }
 
 /**
@@ -4277,7 +2696,6 @@ export function renderClassFile(expected, options = {})
     const fields = (expected.fields || []).map(explicitReferenceField);
     const methods = expected.methods || [];
 
-
     // Enums routed to a shared runtime subpath are imported and
     // aliased as class statics rather than inlined, so a single source owns the
     // vocabulary. Map: enumName -> { import: <exportName>, from: <subpath> }.
@@ -4295,7 +2713,6 @@ export function renderClassFile(expected, options = {})
             importedEnumNames.push(enumName);
         }
     }
-
 
     // Math fields use runtime factories and built-in Float32Array types.
     const mathNs = new Set();
@@ -4359,18 +2776,10 @@ export function renderClassFile(expected, options = {})
 
     lines.push("");
     for (const note of carbonLineage.review) lines.push(`// Review: ${note}`);
-    lines.push(purpose
-        ? `/** ${purpose} */`
-        : `/** ${jsClassName} (${family}) - generated${meta.shapeHash ? ` from schema shapeHash ${shortHash(meta.shapeHash)}` : ""}. */`);
-    // A Carbon class registers by its name; a struct whose Carbon name is no JS identifier
-    // (Owner.Inner) names it as the donor it replicates.
-    // Exposed classes register as `@be.define`, unexposed Carbon classes as `@meta.carbon`; a nested type registers
-    // under Carbon's qualified name (`Owner::Inner`) while its JS class is the joined identifier.
-    lines.push(carbonLineage.exposed
-        ? `@be.define("${className}")`
-        : `@meta.carbon("${className.split(".").join("::")}")`);
-    for (const decorator of carbonLineage.decorators) lines.push(decorator);
-    for (const row of renderInheritedRows(meta.inheritedRows)) lines.push(row);
+    const classDoc = purpose || `${jsClassName} (${family}) - generated${meta.shapeHash ? ` from schema shapeHash ${shortHash(meta.shapeHash)}` : ""}.`;
+    // A Carbon class Blue does not expose says so in its JSDoc.
+    lines.push(carbonLineage.exposed ? `/** ${classDoc} */` : `/**\n * ${classDoc}\n *\n * @carbon\n */`);
+    for (const line of renderDefineBag(className, carbonLineage, fields, methods, meta.inheritedRows, options.exposureRows)) lines.push(line);
     lines.push(`export class ${jsClassName}${baseClass ? ` extends ${baseClass}` : ""}`);
     lines.push("{");
     lines.push("");
@@ -4378,15 +2787,13 @@ export function renderClassFile(expected, options = {})
     fields.forEach((field, index) =>
     {
         if (index > 0) lines.push("");
-        lines.push(`  /** ${field.member || field.name} (${field.cppType || field.kind}${field.enumType ? ` - enum ${field.enumType}` : ""})${field.flags.length ? ` [${field.flags.join(", ")}]` : ""} */`);
-        // Carbon's row, flags exactly as written; a property's flags come from its macro.
-        const exposureRow = renderExposureRow(field);
-        if (exposureRow) lines.push(`  ${exposureRow}`);
-        if (field.binary) lines.push("  @type.binary");
-        lines.push(`  @type.${renderTypeDecorator(field)}`);
-        if (field.enumType) lines.push(`  @type.enum("${field.enumRegisteredName || field.enumType}")`);
+        const fieldDoc = `${field.member || field.name} (${field.cppType || field.kind}${field.enumType ? ` - enum ${field.enumType}` : ""})${field.flags.length ? ` [${field.flags.join(", ")}]` : ""}`;
         if (field.role !== "property")
         {
+            lines.push(`  /** ${fieldDoc} */`);
+            if (field.binary) lines.push("  @type.binary");
+            lines.push(`  @type.${renderTypeDecorator(field)}`);
+            if (field.enumType) lines.push(`  @type.enum("${field.enumRegisteredName || field.enumType}")`);
             lines.push(`  ${renderFieldDecl(field, isJs)}`);
             return;
         }
@@ -4399,13 +2806,15 @@ export function renderClassFile(expected, options = {})
         if (!accessors.length) accessors.push({ kind: "get", target: field.name });
         accessors.forEach((accessor, accessorIndex) =>
         {
-            if (accessorIndex)
+            // The declaration is on the first accessor; another carries only its own JSDoc.
+            if (accessorIndex) lines.push("");
+            for (const line of jsdocLines(accessorIndex ? `Carbon property setter ${accessor.target}.` : fieldDoc, [ "@notImplemented" ])) lines.push(`  ${line}`);
+            if (!accessorIndex)
             {
-                // The declaration is on the getter; the setter carries only its status.
-                lines.push("");
-                lines.push(`  /** Carbon property setter ${accessor.target}. */`);
+                if (field.binary) lines.push("  @type.binary");
+                lines.push(`  @type.${renderTypeDecorator(field)}`);
+                if (field.enumType) lines.push(`  @type.enum("${field.enumRegisteredName || field.enumType}")`);
             }
-            lines.push("  @meta.notImplemented");
             const parameter = accessor.kind === "set" ? (isJs ? "value" : "value: unknown") : "";
             const annotation = !isJs && accessor.kind === "get" ? ": unknown" : "";
             lines.push(`  ${accessor.kind} ${fieldPropertyName(field.key || field.name)}(${parameter})${annotation}`);
@@ -4415,36 +2824,37 @@ export function renderClassFile(expected, options = {})
         });
     });
 
-    if (fields.length && methods.length) lines.push("");
+    const emittedMethods = methods.filter(method => !isPythonConstruction(method));
+    if (fields.length && emittedMethods.length) lines.push("");
 
-    methods.forEach((method, index) =>
+    emittedMethods.forEach((method, index) =>
     {
         if (index > 0) lines.push("");
-        lines.push(`  ${renderMethodComment(method)}`);
-        if (METHOD_ROW[method.macro]) lines.push(`  ${renderMethodRow(method)}`);
-        if (method.target && method.target !== method.name) lines.push(`  @meta.renamed("${method.name}")`);
+        const jsName = methodJsName(method);
+        // A glue method takes the exposed name, so its JS name is not Carbon's.
+        const renamed = method.target && method.target !== jsName ? [ `@renamed ${method.target}` ] : [];
         // Python plumbing has no counterpart here: the method answers "not handled" instead of throwing.
         if (isPythonOnlyMethod(method))
         {
-            lines.push("  @meta.notSupported");
-            lines.push(`  ${renderMethodDecl(method, isJs, "unknown")}`);
+            for (const line of jsdocLines(renderMethodComment(method), [ "@notSupported it takes or returns a Python object, which JavaScript has no counterpart for", ...renamed ])) lines.push(`  ${line}`);
+            lines.push(`  ${renderMethodDecl(jsName, isJs, "unknown")}`);
             lines.push("  {");
             const fallback = pythonFallbackValue(method);
             if (fallback !== null) lines.push(`    return ${fallback};`);
             lines.push("  }");
             return;
         }
-        lines.push("  @meta.notImplemented");
-        lines.push(`  ${renderMethodDecl(method, isJs)}`);
+        for (const line of jsdocLines(renderMethodComment(method), [ "@notImplemented", ...renamed ])) lines.push(`  ${line}`);
+        lines.push(`  ${renderMethodDecl(jsName, isJs)}`);
         lines.push("  {");
-        lines.push(`    throw new Error("${className}.${method.name} is not implemented in CarbonEngineJS.");`);
+        lines.push(`    throw new Error("${className}.${jsName} is not implemented in CarbonEngineJS.");`);
         lines.push("  }");
     });
 
     const ownedEnums = Array.isArray(meta.ownedEnums) ? meta.ownedEnums : [];
     ownedEnums.forEach((entry, index) =>
     {
-        if (fields.length || methods.length || index > 0) lines.push("");
+        if (fields.length || emittedMethods.length || index > 0) lines.push("");
         lines.push(`  static ${entry.name} = Object.freeze({`);
         for (const member of entry.values || [])
         {
@@ -4476,7 +2886,7 @@ export function renderClassFile(expected, options = {})
         .filter(entry => !seenImportedEnum.has(entry.name));
     referencedEnums.forEach((entry, index) =>
     {
-        if (fields.length || methods.length || ownedEnums.length || index > 0) lines.push("");
+        if (fields.length || emittedMethods.length || ownedEnums.length || index > 0) lines.push("");
         lines.push(`  static ${entry.name} = Object.freeze({`);
         for (const member of entry.values || [])
         {
@@ -4489,7 +2899,7 @@ export function renderClassFile(expected, options = {})
     // key) to the imported vocabulary object.
     importedEnumNames.forEach((enumName, index) =>
     {
-        if (fields.length || methods.length || ownedEnums.length || referencedEnums.length || index > 0) lines.push("");
+        if (fields.length || emittedMethods.length || ownedEnums.length || referencedEnums.length || index > 0) lines.push("");
         lines.push(`  static ${enumName} = ${enumImportMap[enumName].import};`);
     });
 
@@ -4524,6 +2934,7 @@ function pythonFallbackValue(method)
     return type === "bool" ? "false" : "null";
 }
 
+/** The description a method's JSDoc opens with: the exposed name, the C++ method it maps, the macro and the native signature. */
 function renderMethodComment(method)
 {
     const target = method.target && method.target !== method.name ? ` -> ${method.target}` : "";
@@ -4535,14 +2946,48 @@ function renderMethodComment(method)
     const signature = method.returnType
         ? ` Native signature: ${method.returnType} ${method.target || method.name}(${parameters}).`
         : "";
-    return `/** Carbon method ${method.name}${target}${macro}${contract}.${signature} */`;
+    return `Carbon method ${method.name}${target}${macro}${contract}.${signature}`;
 }
 
-function renderMethodDecl(method, isJs, tsReturnType = "never")
+/** A JSDoc block: the description, a blank line, then each tag. */
+function jsdocLines(description, tags)
+{
+    return [ "/**", ` * ${description}`, " *", ...tags.map(tag => ` * ${tag}`), " */" ];
+}
+
+/** A Python glue method's name: PyX or _PyX (py__init__ too), XFromScript, or XPython. */
+const GLUE_METHOD = /^_?[Pp]y(?=[A-Z_])|FromScript$|Python$/;
+
+/** The C++ methods Python construction maps; with the exposed name `__init__`, construction has no JavaScript method. */
+const PYTHON_CONSTRUCTION = new Set([ "__init__", "Py__init__", "py__init__" ]);
+
+/**
+ * Whether a method is Python construction, which has no JavaScript method and no row.
+ *
+ * @param {object} method An expected method record.
+ * @returns {boolean} True for `__init__` or a method mapping one of construction's C++ methods.
+ */
+function isPythonConstruction(method)
+{
+    return method.name === "__init__" || PYTHON_CONSTRUCTION.has(method.target || "");
+}
+
+/**
+ * A method's JavaScript name: the C++ method it maps keeps its Carbon name, and Python glue takes the exposed name.
+ *
+ * @param {object} method An expected method record.
+ * @returns {string} The name.
+ */
+function methodJsName(method)
+{
+    return method.target && !GLUE_METHOD.test(method.target) ? method.target : method.name;
+}
+
+function renderMethodDecl(name, isJs, tsReturnType = "never")
 {
     const annotation = isJs ? "" : ": unknown[]";
     const returnType = isJs ? "" : `: ${tsReturnType}`;
-    return `${methodPropertyName(method.name)}(...args${annotation})${returnType}`;
+    return `${methodPropertyName(name)}(...args${annotation})${returnType}`;
 }
 
 function renderEnumValue(value)
@@ -4848,33 +3293,11 @@ export function refreshEnumRegistrations(source, enums, registrations, options =
     return source.includes("\r\n") ? result.replace(/\n/g, "\r\n") : result;
 }
 
-
 const FLAG_NAMES = new Set([ "NONE", "READ", "WRITE", "READWRITE", "NOTIFY", "HIDDEN", "PERSIST", "RPERSIST", "PERSISTONLY", "FLAGS", "ENUM" ]);
-const METHOD_ROW = {
-    MAP_METHOD: "mapMethod",
-    MAP_METHOD_AND_WRAP: "mapMethodAndWrap",
-    MAP_METHOD_AND_WRAP_OPTIONAL_ARGS: "mapMethodAndWrapOptionalArgs",
-    MAP_METHOD_AS_METHOD: "mapMethodAsMethod"
-};
-const PROPERTY_ROW = { MAP_PROPERTY: "mapProperty", MAP_PROPERTY_READONLY: "mapPropertyReadOnly", MAP_PROPERTY_PERSISTED: "mapPropertyPersisted" };
-
-/**
- * One method row: `@be.mapMethod*(name?)`, and for MAP_METHOD_AND_WRAP_OPTIONAL_ARGS Carbon's optional-argument count first,
- * which the runtime requires (BlueExposureMacrosPython.h:140).
- *
- * @param {{macro: string, name?: string, blueName?: string, numOptional?: number}} method The method or row.
- * @param {string} [nameArg] The quoted exposed name, when the row names it.
- * @returns {string} The decorator.
- * @throws {Error} When an optional-args row has no count: its schema predates the scanner recording it.
- */
-function renderMethodRow(method, nameArg = "")
-{
-    const decorator = METHOD_ROW[method.macro];
-    if (method.macro !== "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS") return `@be.${decorator}(${nameArg})`;
-    if (!Number.isSafeInteger(method.numOptional))
-        throw new Error(`${method.blueName || method.name}: MAP_METHOD_AND_WRAP_OPTIONAL_ARGS has no numOptional; rescan with carbon-blue.`);
-    return `@be.${decorator}(${method.numOptional}${nameArg ? `, ${nameArg}` : ""})`;
-}
+/** A method macro's mode in a bag row; plain MAP_METHOD has none. */
+const METHOD_MODE = { MAP_METHOD: null, MAP_METHOD_AND_WRAP: "be.WRAP", MAP_METHOD_AND_WRAP_OPTIONAL_ARGS: "be.WRAP_OPTIONAL_ARGS", MAP_METHOD_AS_METHOD: "be.AS_METHOD" };
+/** A property macro's row kind. */
+const PROPERTY_KIND = { MAP_PROPERTY: "be.PROP", MAP_PROPERTY_READONLY: "be.PROP_RO", MAP_PROPERTY_PERSISTED: "be.PROP_PERSISTED" };
 
 /** Carbon's flags as written, as the runtime's `be.` constants: `be.READWRITE | be.PERSIST`. */
 function renderFlagExpression(flags)
@@ -4884,50 +3307,142 @@ function renderFlagExpression(flags)
 }
 
 /**
- * The `be.map*` row for one stored or live member, or null when Carbon does not expose it.
- * The exposed name is written only where it differs from the JS key.
+ * One method row: `[ be.METHOD, name, mode?, numOptional?, method? ]`, the JS method last when it is not the exposed
+ * name, `undefined` holding plain MAP_METHOD's mode place before it. MAP_METHOD_AND_WRAP_OPTIONAL_ARGS carries Carbon's
+ * optional-argument count, which the runtime requires (BlueExposureMacrosPython.h:140).
+ *
+ * @param {{macro: string, name: string, blueName?: string, numOptional?: number}} method The method or row.
+ * @param {string|null} jsName The JS method, or null when it is the exposed name.
+ * @returns {string} The row.
+ * @throws {Error} When an optional-args row has no count: neither the schema nor the scan's rows recorded it.
  */
-function renderExposureRow(field)
+function renderMethodRow(method, jsName)
+{
+    const name = method.blueName || method.name;
+    const parts = [ "be.METHOD", JSON.stringify(name) ];
+    const mode = METHOD_MODE[method.macro];
+    if (method.macro === "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS")
+    {
+        if (!Number.isSafeInteger(method.numOptional))
+            throw new Error(`${name}: MAP_METHOD_AND_WRAP_OPTIONAL_ARGS has no numOptional; give the carbon-blue scan's rows.`);
+        parts.push(mode, String(method.numOptional));
+    }
+    else if (mode) parts.push(mode);
+    else if (jsName && jsName !== name) parts.push("undefined");
+    if (jsName && jsName !== name) parts.push(JSON.stringify(jsName));
+    return `[ ${parts.join(", ")} ]`;
+}
+
+/**
+ * The row for one stored or live member, or null when Carbon does not expose it. The JS key is written only where it
+ * differs from the exposed name, and always on an index row.
+ *
+ * @param {object} field An expected field record.
+ * @returns {string|null} The row.
+ */
+function renderFieldRow(field)
 {
     const key = field.key || field.name;
-    const nameArg = field.name !== key ? JSON.stringify(field.name) : "";
+    const name = JSON.stringify(field.name);
+    const keyPart = key !== field.name ? `, ${JSON.stringify(key)}` : "";
     if (field.role === "property")
     {
         const editFlags = field.editFlags || expectedEditFlags(field.flags || []);
-        const row = PROPERTY_ROW[field.macro]
-            || (editFlags.includes("PERSIST") ? "mapPropertyPersisted" : editFlags.includes("WRITE") ? "mapProperty" : "mapPropertyReadOnly");
-        return `@be.${row}(${nameArg})`;
+        const kind = PROPERTY_KIND[field.macro]
+            || (editFlags.includes("PERSIST") ? "be.PROP_PERSISTED" : editFlags.includes("WRITE") ? "be.PROP" : "be.PROP_RO");
+        return `[ ${kind}, ${name}${keyPart} ]`;
     }
-    if (!field.macro && !field.flags?.length) return null;
+    if (!field.macro && !(field.flags && field.flags.length)) return null;
     const flags = renderFlagExpression(field.flags);
-    if (field.index !== undefined) return `@be.mapAttribute__Index(${flags}, ${JSON.stringify(field.name)}, ${field.index})`;
+    if (field.index !== undefined) return `[ be.ATTR_INDEX, ${name}, ${flags}, ${field.index}, ${JSON.stringify(key)} ]`;
     if (field.macro === "MAP_ATTRIBUTE_WITH_CHOOSER")
     {
         const registered = field.enumRegisteredName || field.enumQualifiedName || field.enumType;
-        const chooser = registered ? JSON.stringify(registered) : "null";
-        return `@be.mapAttributeWithChooser(${flags}, ${chooser}${nameArg ? `, ${nameArg}` : ""})`;
+        return `[ be.ATTR_CHOOSER, ${name}, ${flags}, ${registered ? JSON.stringify(registered) : "null"}${keyPart} ]`;
     }
-    return `@be.mapAttribute(${flags}${nameArg ? `, ${nameArg}` : ""})`;
+    return `[ be.ATTR, ${name}, ${flags}${keyPart} ]`;
 }
 
-/** Rows this class's Carbon block maps for members a base exposes, as class-level decorators. */
-function renderInheritedRows(rows)
+/** A row this class's Carbon block maps for a member a base exposes. */
+function renderInheritedRow(row)
 {
-    const lines = [];
-    for (const row of rows || [])
+    if (row.kind === "method" && row.macro in METHOD_MODE) return renderMethodRow(row, null);
+    if (row.kind === "property" && PROPERTY_KIND[row.macro]) return `[ ${PROPERTY_KIND[row.macro]}, ${JSON.stringify(row.name)} ]`;
+    if (row.kind !== "attribute") return null;
+    const flags = renderFlagExpression(row.flags);
+    return row.macro === "MAP_ATTRIBUTE_WITH_CHOOSER"
+        ? `[ be.ATTR_CHOOSER, ${JSON.stringify(row.name)}, ${flags}, ${row.chooser ? JSON.stringify(row.chooser) : "null"} ]`
+        : `[ be.ATTR, ${JSON.stringify(row.name)}, ${flags} ]`;
+}
+
+/**
+ * The class's define, as Carbon writes one EXPOSURE_BEGIN ... EXPOSURE_END block: `@be.define({ name, inherit,
+ * interfaces, members, chainTo })` for a class Blue exposes, `@meta.define({ name, carbon, inherit })` for a Carbon
+ * class it does not. Members are one row per macro line: in Carbon's order when the carbon-blue scan's rows for the
+ * class are given (`exposureRows`, each `{ kind, name, numOptional? }` in source order, which also supply an
+ * optional-argument count the schema lacks), otherwise attributes, properties, then methods as the schema lists them.
+ * Python construction has no row.
+ *
+ * @param {string} className The registered (Carbon) name.
+ * @param {object} lineage From renderCarbonLineage.
+ * @param {Array<object>} fields The expected fields.
+ * @param {Array<object>} methods The expected methods.
+ * @param {Array<object>|undefined} inheritedRows Rows for members a base exposes.
+ * @param {Array<object>|undefined} exposureRows The scan's rows for the class, or undefined.
+ * @returns {string[]} The decorator's lines.
+ */
+function renderDefineBag(className, lineage, fields, methods, inheritedRows, exposureRows)
+{
+    const name = JSON.stringify(className.split(".").join("::"));
+    if (!lineage.exposed)
     {
-        const name = JSON.stringify(row.name);
-        if (row.kind === "method" && METHOD_ROW[row.macro]) lines.push(renderMethodRow(row, name));
-        else if (row.kind === "property" && PROPERTY_ROW[row.macro]) lines.push(`@be.${PROPERTY_ROW[row.macro]}(${name})`);
-        else if (row.kind === "attribute")
-        {
-            const flags = renderFlagExpression(row.flags);
-            lines.push(row.macro === "MAP_ATTRIBUTE_WITH_CHOOSER"
-                ? `@be.mapAttributeWithChooser(${flags}, ${row.chooser ? JSON.stringify(row.chooser) : "null"}, ${name})`
-                : `@be.mapAttribute(${flags}, ${name})`);
-        }
+        const entries = [ `name: ${name}`, `carbon: ${name}` ];
+        if (lineage.inherit.length) entries.push(`inherit: [ ${lineage.inherit.join(", ")} ]`);
+        return [ "@meta.define({", ...entries.map((entry, index) => `  ${entry}${index < entries.length - 1 ? "," : ""}`), "})" ];
     }
-    return lines;
+
+    const scanned = Array.isArray(exposureRows) ? exposureRows : [];
+    const position = (family, rowName) =>
+    {
+        const index = scanned.findIndex(row => row.kind === family && row.name === rowName);
+        return index < 0 ? Infinity : index;
+    };
+    const scannedCount = (rowName) =>
+    {
+        const row = scanned.find(item => item.kind === "METHOD" && item.name === rowName);
+        return row ? row.numOptional : undefined;
+    };
+
+    const rows = [];
+    for (const field of fields)
+    {
+        const text = renderFieldRow(field);
+        if (text) rows.push({ text, at: position(field.role === "property" ? "PROP" : "ATTR", field.name) });
+    }
+    for (const row of inheritedRows || [])
+    {
+        const family = row.kind === "method" ? "METHOD" : row.kind === "property" ? "PROP" : "ATTR";
+        const text = renderInheritedRow(row.kind === "method" ? { ...row, numOptional: row.numOptional ?? scannedCount(row.name) } : row);
+        if (text) rows.push({ text, at: position(family, row.name) });
+    }
+    for (const method of methods)
+    {
+        if (!(method.macro in METHOD_MODE) || isPythonConstruction(method)) continue;
+        const exposed = method.blueName || method.name;
+        const text = renderMethodRow({ ...method, numOptional: method.numOptional ?? scannedCount(exposed) }, methodJsName(method));
+        rows.push({ text, at: position("METHOD", exposed) });
+    }
+    const icacheable = scanned.findIndex(row => row.kind === "ICACHEABLE");
+    if (icacheable >= 0) rows.push({ text: "[ be.ICACHEABLE_METHODS ]", at: icacheable });
+    // A stable sort keeps the schema's order among rows the scan does not place.
+    rows.sort((a, b) => a.at - b.at);
+
+    const entries = [ `  name: ${name}` ];
+    if (lineage.inherit.length) entries.push(`  inherit: [ ${lineage.inherit.join(", ")} ]`);
+    if (lineage.interfaces.length) entries.push(`  interfaces: [ ${lineage.interfaces.join(", ")} ]`);
+    entries.push(rows.length ? `  members: [\n${rows.map(row => `    ${row.text}`).join(",\n")}\n  ]` : "  members: []");
+    if (lineage.chainTo) entries.push(`  chainTo: ${lineage.chainTo}`);
+    return [ "@be.define({", ...entries.join(",\n").split("\n"), "})" ];
 }
 
 function renderTypeDecorator(field)

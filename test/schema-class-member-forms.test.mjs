@@ -1,132 +1,124 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareClass, deriveExpectedFields, parseClassFile, renderClassFile } from "../src/schema/core/classTool.js";
+import { deriveExpectedFields, renderClassFile } from "../src/schema/core/classTool.js";
 
-// The emitter writes Carbon's rows as be.map* decorators, flags as written, and the parser reads them back.
+// The emitter writes Carbon's rows into one define bag, flags as written, and each member's state as a JSDoc tag.
 
 const field = (overrides) => ({
     name: "value", key: "value", role: "member", member: "m_value", cppType: "float", flags: [ "READWRITE", "PERSIST" ], macro: "MAP_ATTRIBUTE",
     chooser: null, kind: "float32", typeArg: null, enumType: null, enumQualifiedName: null, rotationLike: false, io: null, ioDecorators: [], editFlags: [],
     notify: false, default: { determinate: true, source: "schema", value: 0 }, notes: [], ...overrides
 });
-const render = (fields, methods = [], meta = {}) => renderClassFile({ fields, methods, meta: { className: "Probe", family: "probe", ...meta } }, { js: true });
+/** An exposed probe class: Blue maps it, so it takes a be.define bag. */
+const PROBE_DOC = { cppClass: "Probe", blueClass: "Probe", blue: { exposures: [ { name: "Probe" } ], interfaces: [] } };
+const render = (fields, methods = [], meta = {}, options = {}) =>
+    renderClassFile({ fields, methods, meta: { className: "Probe", family: "probe", ...meta } }, { js: true, doc: PROBE_DOC, ...options });
 
-test("an attribute row carries Carbon's flags as written and the exposed name only when it differs from the key", () =>
+test("an attribute row carries Carbon's flags as written and the JS key only when it differs from the exposed name", () =>
 {
     const source = render([ field({}), field({ name: "damping", key: "_damping", flags: [ "READ", "NOTIFY" ] }) ]);
-    assert.match(source, /@be\.mapAttribute\(be\.READWRITE \| be\.PERSIST\)\n  @type\.float32\n  value = /);
-    assert.match(source, /@be\.mapAttribute\(be\.READ \| be\.NOTIFY, "damping"\)\n  @type\.float32\n  _damping = /);
-    assert.doesNotMatch(source, /@blue\.(?:read|readwrite|persist|notify|attribute)/);
+    assert.ok(source.includes('    [ be.ATTR, "value", be.READWRITE | be.PERSIST ],'), source);
+    assert.ok(source.includes('    [ be.ATTR, "damping", be.READ | be.NOTIFY, "_damping" ]'), source);
+    assert.match(source, /  @type\.float32\n  value = /);
+    assert.match(source, /  @type\.float32\n  _damping = /);
+    assert.doesNotMatch(source, /@be\.map|@meta\./);
 });
 
-test("a chooser row names the registered enum, and an indexed row names the element", () =>
+test("a chooser row names the registered enum, and an indexed row names the element and its array member", () =>
 {
     const source = render([
         field({ name: "font", key: "font", macro: "MAP_ATTRIBUTE_WITH_CHOOSER", flags: [ "READWRITE", "PERSIST", "ENUM" ], enumQualifiedName: "trinity.TriDebugFont" }),
         field({ name: "Primary", key: "materials", index: 0 })
     ]);
-    assert.match(source, /@be\.mapAttributeWithChooser\(be\.READWRITE \| be\.PERSIST \| be\.ENUM, "trinity\.TriDebugFont"\)/);
-    assert.match(source, /@be\.mapAttribute__Index\(be\.READWRITE \| be\.PERSIST, "Primary", 0\)/);
+    assert.ok(source.includes('[ be.ATTR_CHOOSER, "font", be.READWRITE | be.PERSIST | be.ENUM, "trinity.TriDebugFont" ]'), source);
+    assert.ok(source.includes('[ be.ATTR_INDEX, "Primary", be.READWRITE | be.PERSIST, 0, "materials" ]'), source);
 });
 
-test("property rows follow the macro", () =>
+test("property rows follow the macro, and each accessor is notImplemented in its JSDoc", () =>
 {
     const source = render([
         field({ name: "level", key: "level", role: "property", macro: "MAP_PROPERTY_READONLY", flags: [ "READ" ] }),
         field({ name: "saved", key: "saved", role: "property", macro: "MAP_PROPERTY_PERSISTED", flags: [ "READWRITE", "PERSIST" ] }),
         field({ name: "free", key: "free", role: "property", macro: "MAP_PROPERTY", flags: [ "READWRITE" ] })
     ]);
-    assert.match(source, /@be\.mapPropertyReadOnly\(\)\n  @type\.float32\n  @meta\.notImplemented\n  get level/);
-    assert.match(source, /@be\.mapPropertyPersisted\(\)[\s\S]*get saved/);
-    assert.match(source, /@be\.mapProperty\(\)[\s\S]*get free/);
+    assert.ok(source.includes('[ be.PROP_RO, "level" ]'), source);
+    assert.ok(source.includes('[ be.PROP_PERSISTED, "saved" ]'), source);
+    assert.ok(source.includes('[ be.PROP, "free" ]'), source);
+    assert.match(source, / \* @notImplemented\n   \*\/\n  @type\.float32\n  get level/);
 });
 
-test("method rows follow the macro; an interface method carries no Carbon row", () =>
+test("method rows follow the macro; a C++ method keeps its Carbon name; an interface method carries no row", () =>
 {
     const source = render([], [
         { name: "Reset", target: "Reset", macro: "MAP_METHOD_AND_WRAP", parameters: [] },
         { name: "Seek", target: "Seek", macro: "MAP_METHOD", parameters: [] },
         { name: "Run", target: "Run", macro: "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS", numOptional: 2, parameters: [] },
+        { name: "Place", target: "SetPosition", macro: "MAP_METHOD", parameters: [] },
+        { name: "Register", target: "PyRegister", macro: "MAP_METHOD_AND_WRAP", parameters: [] },
         { name: "Pure", target: "Pure", interface: "IProbe", parameters: [] }
     ]);
-    assert.match(source, /@be\.mapMethodAndWrap\(\)\n  @meta\.notImplemented\n  Reset\(/);
-    assert.match(source, /@be\.mapMethod\(\)\n  @meta\.notImplemented\n  Seek\(/);
-    assert.match(source, /@be\.mapMethodAndWrapOptionalArgs\(2\)\n  @meta\.notImplemented\n  Run\(/);
-    // Carbon always writes the count; a schema without it cannot render the row.
+    assert.ok(source.includes('[ be.METHOD, "Reset", be.WRAP ]'), source);
+    assert.ok(source.includes('[ be.METHOD, "Seek" ]'), source);
+    assert.ok(source.includes('[ be.METHOD, "Run", be.WRAP_OPTIONAL_ARGS, 2 ]'), source);
+    // The row maps the exposed name to the C++ method; plain MAP_METHOD holds its mode's place with undefined.
+    assert.ok(source.includes('[ be.METHOD, "Place", undefined, "SetPosition" ]'), source);
+    assert.match(source, /\n  SetPosition\(\.\.\.args\)/);
+    // Python glue takes the exposed name, and its JSDoc names Carbon's.
+    assert.ok(source.includes('[ be.METHOD, "Register", be.WRAP ]'), source);
+    assert.match(source, / \* @notImplemented\n   \* @renamed PyRegister\n   \*\/\n  Register\(\.\.\.args\)/);
+    assert.match(source, / \* @notImplemented\n   \*\/\n  Reset\(/);
+    // Carbon always writes the count; without it from the schema or the scan's rows the row cannot be written.
     assert.throws(() => render([], [ { name: "Run", target: "Run", macro: "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS", parameters: [] } ]), /numOptional/);
-    assert.match(source, /\n  @meta\.notImplemented\n  Pure\(/);
-    assert.doesNotMatch(source, /@blue\.method/);
+    assert.match(source, / \* @notImplemented\n   \*\/\n  Pure\(/);
+    assert.doesNotMatch(source, /"Pure"/);
 });
 
-test("rows a block maps for members a base exposes sit above the class", () =>
+test("rows a block maps for members a base exposes are rows of the bag", () =>
 {
     const source = render([], [], { inheritedRows: [
         { kind: "method", macro: "MAP_METHOD_AND_WRAP", name: "RebuildLocalTransform" },
         { kind: "property", macro: "MAP_PROPERTY_READONLY", name: "partTag" },
         { kind: "attribute", macro: "MAP_ATTRIBUTE", name: "animationOwner", flags: [ "READ" ] }
     ] });
-    assert.match(source, /@be\.mapMethodAndWrap\("RebuildLocalTransform"\)\n@be\.mapPropertyReadOnly\("partTag"\)\n@be\.mapAttribute\(be\.READ, "animationOwner"\)\nexport class Probe/);
+    assert.ok(source.includes([
+        "  members: [",
+        '    [ be.METHOD, "RebuildLocalTransform", be.WRAP ],',
+        '    [ be.PROP_RO, "partTag" ],',
+        '    [ be.ATTR, "animationOwner", be.READ ]',
+        "  ]"
+    ].join("\n")), source);
 });
 
-test("the parser reads the be rows as the records the legacy decorators made", () =>
+test("with the scan's rows, the bag follows Carbon's order and takes a count the schema lacks", () =>
 {
-    const source = [
-        "@be.define(\"Probe\")",
-        "export class Probe",
-        "{",
-        "  @be.mapAttribute(be.READWRITE | be.PERSIST)",
-        "  @type.float32",
-        "  value = 0;",
-        "",
-        "  @be.mapAttribute(be.READ | be.NOTIFY, \"damping\")",
-        "  @type.float32",
-        "  _damping = 0;",
-        "",
-        "  @be.mapAttribute__Index(be.READWRITE | be.PERSIST, \"Primary\", 3)",
-        "  @type.float32",
-        "  slots = 0;",
-        "",
-        "  @be.mapPropertyPersisted()",
-        "  @type.float32",
-        "  @meta.notImplemented",
-        "  get saved()",
-        "  {",
-        "    return 0;",
-        "  }",
-        "",
-        "  @be.mapMethodAndWrap()",
-        "  @meta.notImplemented",
-        "  Reset()",
-        "  {",
-        "  }",
-        "}"
-    ].join("\n");
-    const parsed = parseClassFile(source);
-    const byKey = Object.fromEntries(parsed.fields.map(item => [ item.key, item ]));
-    assert.deepEqual(byKey.value.editFlags, [ "READ", "WRITE", "PERSIST" ]);
-    assert.equal(byKey._damping.name, "damping");
-    assert.deepEqual(byKey._damping.editFlags, [ "READ", "NOTIFY" ]);
-    assert.equal(byKey.slots.name, "Primary");
-    assert.equal(byKey.slots.index, 3);
-    assert.equal(byKey.saved.role, "property");
-    assert.equal(byKey.saved.persisted, true);
+    const exposureRows = [
+        { kind: "METHOD", name: "Run", numOptional: 1 },
+        { kind: "ATTR", name: "value" },
+        { kind: "ICACHEABLE", name: null },
+        { kind: "PROP", name: "level" }
+    ];
+    const source = render(
+        [ field({}), field({ name: "level", key: "level", role: "property", macro: "MAP_PROPERTY_READONLY", flags: [ "READ" ] }) ],
+        [ { name: "Run", target: "Run", macro: "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS", parameters: [] } ],
+        {}, { exposureRows });
+    assert.ok(source.includes([
+        "  members: [",
+        '    [ be.METHOD, "Run", be.WRAP_OPTIONAL_ARGS, 1 ],',
+        '    [ be.ATTR, "value", be.READWRITE | be.PERSIST ],',
+        "    [ be.ICACHEABLE_METHODS ],",
+        '    [ be.PROP_RO, "level" ]',
+        "  ]"
+    ].join("\n")), source);
 });
 
-test("pointer kinds are type.object.ref, weak and embed, and the parser reads them back as the kinds they replace", () =>
+test("Python construction has no row and no method", () =>
 {
-    const source = render([
-        field({ name: "owner", key: "owner", kind: "rootRef", typeArg: "Owner", flags: [ "READ" ], cppType: "OwnerPtr" }),
-        field({ name: "parent", key: "parent", kind: "rootWeak", typeArg: "Parent", flags: [ "READ" ], cppType: "BlueWeakRef<Parent>" }),
-        field({ name: "held", key: "held", kind: "root", typeArg: "Held", flags: [ "READ" ], cppType: "Held" })
+    const source = render([], [
+        { name: "__init__", blueName: "__init__", target: "Py__init__", macro: "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS", numOptional: 1, parameters: [] },
+        { name: "Start", target: "Start", macro: "MAP_METHOD_AND_WRAP", parameters: [] }
     ]);
-    assert.match(source, /@type\.object\.ref\("Owner"\)/);
-    assert.match(source, /@type\.object\.weak\("Parent"\)/);
-    assert.match(source, /@type\.object\.embed\("Held"\)/);
-    assert.doesNotMatch(source, /@type\.root(?:Ref|Weak)?\(/);
-    const parsed = Object.fromEntries(parseClassFile(source).fields.map(item => [ item.key, item ]));
-    assert.equal(parsed.owner.kind, "rootRef");
-    assert.equal(parsed.parent.kind, "rootWeak");
-    assert.equal(parsed.held.kind, "root");
+    assert.doesNotMatch(source, /__init__/);
+    assert.ok(source.includes('[ be.METHOD, "Start", be.WRAP ]'), source);
 });
 
 test("a raw pointer member is weak, a BluePtr or XPtr member is a counted reference", () =>
@@ -139,38 +131,35 @@ test("a raw pointer member is weak, a BluePtr or XPtr member is a counted refere
     assert.deepEqual(kinds, { raw: "rootWeak", counted: "rootRef" });
 });
 
-test("a class Carbon derives from IRoot directly inherits it, and a chooser names the enum as the runtime registers it", () =>
+test("a class Carbon derives from IRoot lists it in inherit, and a class Blue does not expose takes meta.define and @carbon", () =>
 {
     const doc = { family: "probe", blueClass: "Direct", cppClass: "Direct", bases: [ "IRoot" ], blue: { exposures: [ { name: "Direct" } ], interfaces: [ { name: "Direct" } ] } };
-    assert.match(renderClassFile(deriveExpectedFields(doc), { js: true, doc }), /@be\.define\("Direct"\)\n@be\.inherit\(IRoot\)\nexport class Direct extends IRoot/);
-    const source = render([ field({ name: "font", key: "font", macro: "MAP_ATTRIBUTE_WITH_CHOOSER", flags: [ "READWRITE", "ENUM" ], enumType: "TriDebugFont", enumRegisteredName: "trinity.TriDebugFont" }) ]);
-    assert.match(source, /@be\.mapAttributeWithChooser\(be\.READWRITE \| be\.ENUM, "trinity\.TriDebugFont"\)/);
+    assert.ok(renderClassFile(deriveExpectedFields(doc), { js: true, doc }).includes('@be.define({\n  name: "Direct",\n  inherit: [ IRoot ],\n  members: []\n})\nexport class Direct extends IRoot'));
+    const hidden = { family: "probe", blueClass: "Hidden", cppClass: "Hidden", bases: [ "IRoot" ], blue: { exposures: [], interfaces: [] } };
+    const source = renderClassFile(deriveExpectedFields(hidden), { js: true, doc: hidden });
+    assert.match(source, / \* @carbon\n \*\/\n@meta\.define\(\{\n  name: "Hidden",\n  carbon: "Hidden",\n  inherit: \[ IRoot \]\n\}\)\nexport class Hidden extends IRoot/);
+    assert.match(source, /import \{ meta \} from "@carbonenginejs\/runtime\/schema";/);
 });
 
-test("@type.enum carries the registered enum name, and the comparison accepts it", () =>
+test("@type.enum carries the registered enum name", () =>
 {
-    const expected = { fields: [ field({ name: "font", key: "font", kind: "int32", enumType: "TriDebugFont", enumRegisteredName: "trinity.TriDebugFont",
-        macro: "MAP_ATTRIBUTE_WITH_CHOOSER", flags: [ "READWRITE", "ENUM" ] }) ], methods: [], meta: { className: "Probe", family: "probe" } };
-    const source = renderClassFile(expected, { js: true });
+    const source = render([ field({ name: "font", key: "font", kind: "int32", enumType: "TriDebugFont", enumRegisteredName: "trinity.TriDebugFont",
+        macro: "MAP_ATTRIBUTE_WITH_CHOOSER", flags: [ "READWRITE", "ENUM" ] }) ]);
     assert.match(source, /@type\.enum\("trinity\.TriDebugFont"\)/);
-    const parsed = parseClassFile(source);
-    assert.equal(parsed.fields[0].enumArg, "trinity.TriDebugFont");
-    const notes = compareClass(expected, parsed, {}).fields.flatMap(item => item.notes || []).join(" ");
-    assert.doesNotMatch(notes, /enum type differs/);
+    assert.ok(source.includes('[ be.ATTR_CHOOSER, "font", be.READWRITE | be.ENUM, "trinity.TriDebugFont" ]'), source);
 });
 
 test("a method that only exists for the Python host is notSupported and answers not handled", () =>
 {
     const source = render([], [
-        { name: "__init__", blueName: "__init__", target: "py__init__", macro: "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS", numOptional: 1, returnType: "PyObject*", parameters: [ { type: "PyObject*", name: "args" } ] },
         { name: "GetNative", target: "GetNative", macro: "MAP_METHOD_AND_WRAP", returnType: "PyObject*", parameters: [] },
         { name: "IsReady", target: "IsReady", macro: "MAP_METHOD_AND_WRAP", returnType: "bool", parameters: [ { type: "PyObject*", name: "arg" } ] },
         { name: "Reset", target: "Reset", macro: "MAP_METHOD_AND_WRAP", returnType: "void", parameters: [] }
     ]);
-    assert.match(source, /@meta\.notSupported\n  __init__\(\.\.\.args\)\n  \{\n    return null;\n  \}/);
-    const typed = render([], [ { name: "__init__", blueName: "__init__", target: "py__init__", macro: "MAP_METHOD_AND_WRAP_OPTIONAL_ARGS", numOptional: 1, returnType: "void", parameters: [ { type: "TriView*", name: "view" } ] } ]);
-    assert.match(typed, /@meta\.notImplemented\n  __init__\(\.\.\.args\)/, "a typed Blue initializer is an ordinary method");
-    assert.match(source, /@meta\.notSupported\n  GetNative\(\.\.\.args\)\n  \{\n    return null;\n  \}/);
-    assert.match(source, /@meta\.notSupported\n  IsReady\(\.\.\.args\)\n  \{\n    return false;\n  \}/);
-    assert.match(source, /@meta\.notImplemented\n  Reset\(\.\.\.args\)\n  \{\n    throw new Error/);
+    const notSupported = name => new RegExp(` \\* @notSupported it takes or returns a Python object, which JavaScript has no counterpart for\\n   \\*\\/\\n  ${name}\\(\\.\\.\\.args\\)\\n  \\{\\n`);
+    assert.match(source, notSupported("GetNative"));
+    assert.match(source, /  GetNative\(\.\.\.args\)\n  \{\n    return null;\n  \}/);
+    assert.match(source, notSupported("IsReady"));
+    assert.match(source, /  IsReady\(\.\.\.args\)\n  \{\n    return false;\n  \}/);
+    assert.match(source, / \* @notImplemented\n   \*\/\n  Reset\(\.\.\.args\)\n  \{\n    throw new Error/);
 });

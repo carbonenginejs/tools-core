@@ -45,7 +45,13 @@ checked against declared size and MD5 before they are returned or cached.
   orchestration/publication of deterministic audio, SKIN, SKINR, weapon, and
   shader outputs;
 - self-contained SOF bundles for consumers without Carbon or a DDS decoder;
-- schema scanning and class-emission tooling;
+- schema scanning and class-emission tooling: `carbon-class --emit` writes a class stub with its
+  `be.define` bag and JSDoc state tags. Its `--check` and the `schema:check` gate are retired; a
+  runtime class is checked against Carbon by the runtime's lints: `lint:exposure-bags` (bag rows:
+  kinds, flags, JS keys, order, interfaces and chain), `lint:exposure-chains` (each class's chain),
+  `lint:carbon-methods` (Carbon's native methods and their overload variants), `lint:marker-tags`
+  (state tags and their reasons), `audit:decorator-target` (Carbon names and donors) and
+  `lint:struct-defaults` (struct field defaults), while no lint compares a field's type with Carbon's;
 - optional loopback HTTP and filesystem-watch services.
 
 Each area is independently importable through a documented package subpath.

@@ -54,7 +54,6 @@
     "docs/",
     "scripts/",
     "!scripts/carbon-blue/reports/",
-    "!scripts/schema-check/baseline.json",
     "src/",
     "README.md",
     "LICENSE",
@@ -86,8 +85,7 @@
     "lint": "node scripts/run-lint.js",
     "test": "node --test",
     "check": "npm run lint && npm test",
-    "schema:pack": "node scripts/pack_carbon_schema.js",
-    "schema:check": "node scripts/schema-check/check.js"
+    "schema:pack": "node scripts/pack_carbon_schema.js"
   },
   "dependencies": {
     "@carbonenginejs/runtime": "^0.2.0-alpha.0",

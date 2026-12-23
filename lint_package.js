@@ -188,7 +188,6 @@ async function LintManifest(lintErrors)
         "docs/",
         "scripts/",
         "!scripts/carbon-blue/reports/",
-        "!scripts/schema-check/baseline.json",
         "src/",
         "README.md",
         "LICENSE",

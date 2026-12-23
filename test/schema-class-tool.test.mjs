@@ -5,46 +5,13 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-    buildJsonReport,
-    compareClass,
-    deriveCarbonLineage,
     deriveExpectedFields,
     KNOWN_TYPE_KINDS,
-    parseClassFile,
     renderClassFile
 } from "../src/schema/core/classTool.js";
 import { DEFAULT_FIELD_RESOLUTIONS } from "../src/schema/core/schemaFieldResolutions.js";
 
-test("resource syntax normalizes to an object reference descriptor through type aliases and accessors", () =>
-{
-    const descriptor = { kind: "rootRef", className: "TriGeometryRes", runtimeOnly: true };
-    assert.equal(KNOWN_TYPE_KINDS.has("resource"), false);
-    for (const spelling of ["@meta.type.resource(TriGeometryRes)", "@meta.type.resource('TriGeometryRes')",
-        '@type.resource("TriGeometryRes")'])
-    {
-        const parsed = parseClassFile(`export class Fixture {\n${spelling}\n_geometryRes = null;\n}`);
-        const field = parsed.fields[0];
-        assert.equal(field.kind, "rootRef");
-        assert.deepEqual(field.kinds, ["rootRef"]);
-        assert.equal(field.typeArg, "TriGeometryRes");
-        assert.deepEqual(field.type, descriptor);
-        assert.deepEqual(field.default, { determinate: true, value: null });
-    }
-    for (const accessor of ["get", "set"])
-    {
-        const parsed = parseClassFile(`export class Fixture {
-            ${accessor === "get" ? "@meta.type.resource(TriGeometryRes)" : ""}
-            get geometry() { return this._geometryRes; }
-            ${accessor === "set" ? "@meta.type.resource(TriGeometryRes)" : ""}
-            set geometry(value) { this._geometryRes = value; }
-        }`);
-        assert.equal(parsed.fields.length, 1);
-        assert.deepEqual(parsed.fields[0].type, descriptor);
-        assert.equal(parsed.fields[0].role, "property");
-    }
-});
-
-test("explicit resource descriptors survive emission and reports without native resource inference", () =>
+test("explicit resource descriptors survive emission without native resource inference", () =>
 {
     const native = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture", attributes: [
         { blueName: "geometry", member: "m_geometry", cppType: "TriGeometryResPtr", flags: ["READWRITE", "PERSIST"] }
@@ -59,70 +26,9 @@ test("explicit resource descriptors survive emission and reports without native 
     const source = renderClassFile(expected, { js: true });
     assert.match(source, /@type\.resource\("TriGeometryRes"\)/);
     assert.deepEqual(expected, snapshot, "canonical projection does not mutate an explicit input record");
-    const parsed = parseClassFile(source);
-    const result = compareClass(expected, parsed, { strict: true });
-    assert.equal(result.summary.drift, false);
-    const report = JSON.parse(JSON.stringify(buildJsonReport(result)));
-    assert.deepEqual(report.fields[0].expected.type, descriptor);
-    assert.deepEqual(report.fields[0].actual.type, descriptor);
-    assert.equal(report.fields[0].expected.typeArg, "TriGeometryRes");
 
     const ordinary = { ...native, fields: [{ ...native.fields[0], type: { ...descriptor, runtimeOnly: false } }] };
-    const ordinarySource = renderClassFile(ordinary, { js: true });
-    assert.match(ordinarySource, /@type\.object\.ref\("TriGeometryRes"\)/);
-    assert.equal(compareClass(ordinary, parseClassFile(ordinarySource), { strict: true }).summary.drift, false);
-});
-
-test("resource comparisons reject marker loss, accidental runtime-only references and missing class identity", () =>
-{
-    const native = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture", attributes: [
-        { blueName: "geometry", cppType: "TriGeometryResPtr", flags: ["HIDDEN", "PERSIST"] }
-    ] });
-    const expected = { ...native, fields: [{ ...native.fields[0],
-        type: { kind: "rootRef", className: "TriGeometryRes", runtimeOnly: true } }] };
-    const source = renderClassFile(expected, { js: true });
-    for (const strict of [false, true])
-    {
-        const lost = compareClass(expected, parseClassFile(source.replace("@type.resource", "@type.rootRef")), { strict });
-        assert.equal(lost.summary.typeMismatch, 1);
-        assert.equal(lost.summary.drift, true);
-        assert.match(lost.fields[0].notes.join(" "), /runtime-only reference differs/);
-        const added = compareClass(native, parseClassFile(source), { strict });
-        assert.equal(added.summary.typeMismatch, 1);
-        assert.equal(added.summary.drift, true);
-        const missing = compareClass(expected, parseClassFile(source.replace('resource("TriGeometryRes")', "resource(null)")), { strict });
-        assert.equal(missing.summary.typeMismatch, 1);
-        assert.match(missing.fields[0].notes.join(" "), /reference class missing/);
-        const wrong = compareClass(expected, parseClassFile(source.replace('resource("TriGeometryRes")', 'resource("TriTextureRes")')), { strict });
-        assert.equal(wrong.summary.typeMismatch, 1);
-    }
-});
-
-test("verified structure collections require an item descriptor while ordinary collections retain their policy", () =>
-{
-    const structure = DEFAULT_FIELD_RESOLUTIONS.Tr2Effect.constParameters.wire.structure;
-    for (const kind of ["list", "array"])
-    {
-        const expected = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture",
-            attributes: [{ blueName: "items", black: { wireType: "container", container: kind, structure } }] });
-        const source = renderClassFile(expected, { js: true });
-        const broken = source.replace(JSON.stringify(expected.fields[0].typeArg), "null");
-        const parsed = parseClassFile(broken);
-        assert.equal(expected.fields[0].kind, "structList");
-        assert.equal(parsed.fields[0].typeArg, null);
-        for (const strict of [false, true])
-        {
-            const result = compareClass(expected, parsed, { strict });
-            assert.equal(result.summary.typeMismatch, 1);
-            assert.equal(result.summary.drift, true);
-            assert.match(result.fields[0].notes.join(" "), /structure collection item type missing/);
-        }
-        const ordinary = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture",
-            attributes: [{ blueName: "items", cppType: "std::vector<ChildPtr>" }] });
-        ordinary.fields[0].kind = kind;
-        const unspecified = renderClassFile(ordinary, { js: true }).replace(`${kind}("Child")`, `${kind}(null)`);
-        assert.equal(compareClass(ordinary, parseClassFile(unspecified), { strict: true }).summary.drift, false);
-    }
+    assert.match(renderClassFile(ordinary, { js: true }), /@type\.object\.ref\("TriGeometryRes"\)/);
 });
 
 test("verified raw layouts become structList declarations naming their record class", () =>
@@ -147,16 +53,11 @@ test("verified raw layouts become structList declarations naming their record cl
             const source = renderClassFile(expected, { js: true });
             assert.ok(source.includes(`@type.structList("${structure.name}")`), source);
             assert.doesNotMatch(source, /rawStruct|"structure"/);
-            const parsed = parseClassFile(source);
-            assert.equal(parsed.fields[0].kind, "structList");
-            assert.equal(compareClass(expected, parsed, { strict: true }).summary.drift, false);
-            const wrong = compareClass(expected, parseClassFile(source.replace(`structList("${structure.name}")`, 'structList("Other")')));
-            assert.equal(wrong.summary.typeMismatch, 1);
         }
     }
 });
 
-test("a custom binary block generates @meta.type.binary beside its value type", () =>
+test("a custom binary block generates @type.binary beside its value type", () =>
 {
     // MAP_ATTRIBUTE_AS_CUSTOM_BINARY_BLOCK: BINARYBLOCK, always PERSISTONLY.
     for (const [className, name, value] of [["EveSOFDataDecalIndexBuffer", "indexBuffer", "Uint32Array"], ["Tr2ActionPython", "state", "Uint8Array"]])
@@ -166,34 +67,10 @@ test("a custom binary block generates @meta.type.binary beside its value type", 
         assert.equal(expected.fields[0].kind, "typedArray");
         assert.equal(expected.fields[0].typeArg, value);
         assert.equal(expected.fields[0].binary, true);
-        const source = renderClassFile(expected, { js: true });
-        assert.ok(source.includes(`  @be.mapAttribute(be.PERSISTONLY)\n  @type.binary\n  @type.typedArray("${value}")\n`), source);
-        const parsed = parseClassFile(source);
-        assert.equal(parsed.fields[0].kind, "typedArray");
-        assert.equal(parsed.fields[0].binary, true);
-        assert.equal(compareClass(expected, parsed, { strict: true }).summary.drift, false);
-        const missing = compareClass(expected, parseClassFile(source.replace("@type.binary", "")));
-        assert.equal(missing.summary.typeMismatch, 1);
-        assert.match(missing.fields[0].notes.join(" "), /binary block differs/);
+        const source = renderClassFile(expected, { js: true, doc: { cppClass: className, blue: { exposures: [ { name: className } ], interfaces: [] } } });
+        assert.ok(source.includes(`[ be.ATTR, "${name}", be.PERSISTONLY ]`), source);
+        assert.ok(source.includes(`  @type.binary\n  @type.typedArray("${value}")\n`), source);
     }
-});
-
-test("an object type's array and the unowned reference read as typed fields", () =>
-{
-    // `@type.object.embed.array("X")` runs four segments deep; the class is its first argument.
-    const source = [
-        "export class Fixture",
-        "{",
-        "    @type.object.embed.array(\"Item\", 2)",
-        "    items = [];",
-        "    @type.object.ref.weak.array(\"Other\")",
-        "    counted = [];",
-        "    @type.object.ref.weak(\"Other\")",
-        "    other = null;",
-        "}"
-    ].join("\n");
-    const fields = parseClassFile(source).fields.map(field => [ field.name, field.kind, field.typeArg ]);
-    assert.deepEqual(fields, [ [ "items", "array", "Item" ], [ "counted", "array", "Other" ], [ "other", "rootRef", "Other" ] ]);
 });
 
 test("ordinary reference collections retain one argument without an inferred native layout", () =>
@@ -204,16 +81,11 @@ test("ordinary reference collections retain one argument without an inferred nat
     const source = renderClassFile(expected, { js: true });
     assert.match(source, /@type\.list\("Child"\)/);
     assert.doesNotMatch(source, /rawStruct|structure/);
-    assert.equal(compareClass(expected, parseClassFile(source), { strict: true }).summary.drift, false);
     const layout = DEFAULT_FIELD_RESOLUTIONS.Tr2Effect.options.wire.structure;
     const explicitArray = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture",
         attributes: [{ blueName: "items", black: { wireType: "container", container: "array", structure: layout } }] });
     assert.equal(explicitArray.fields[0].kind, "structList");
     assert.deepEqual(explicitArray.fields[0].structure, layout);
-    const extra = source.replace('list("Child")', `list("Child", ${JSON.stringify({ structure: layout })})`);
-    const result = compareClass(expected, parseClassFile(extra));
-    assert.equal(result.summary.typeMismatch, 1);
-    assert.match(result.fields[0].notes.join(" "), /not declared by schema/);
 });
 
 test("embedded color curves retain their allocated destinations in both schema forms", () =>
@@ -244,9 +116,6 @@ test("embedded color curves retain their allocated destinations in both schema f
         const source = renderClassFile(expected, { doc, js: true });
         assert.match(source, /import \{ Tr2CurveScalar \} from "\.\/Tr2CurveScalar\.js"/);
         assert.equal((source.match(/= new Tr2CurveScalar\(\);/g) || []).length, 4);
-        assert.equal(compareClass(expected, parseClassFile(source), { strict: true }).summary.drift, false);
-        const missingStorage = source.replaceAll("new Tr2CurveScalar()", "null");
-        assert.equal(compareClass(expected, parseClassFile(missingStorage), { strict: true }).summary.drift, true);
     }
 });
 
@@ -271,13 +140,7 @@ test("source-proven parameter dictionary and effect resource alias retain refere
             assert.equal(expected.fields[0].kind, kind);
             assert.deepEqual(expected.fields[0].typeArg, descriptor);
             const source = renderClassFile(expected, { doc, js: true });
-            const parsed = parseClassFile(source);
-            assert.deepEqual(parsed.fields[0].typeArg, descriptor);
-            assert.equal(compareClass(expected, parsed, { strict: true }).summary.drift, false);
-            const wrongKind = source.replace('"kind":"rootRef"', '"kind":"root"');
-            assert.equal(compareClass(expected, parseClassFile(wrongKind)).summary.typeMismatch, 1);
-            const shorthand = source.replace(JSON.stringify(descriptor), JSON.stringify(itemClass));
-            assert.equal(compareClass(expected, parseClassFile(shorthand), { strict: true }).summary.drift, false);
+            assert.ok(source.includes(`@type.${kind}(${JSON.stringify(descriptor)})`), source);
         }
     }
     const unrelated = deriveExpectedFields({ blueClass: "Other", cppClass: "Other",
@@ -290,28 +153,7 @@ test("source-proven parameter dictionary and effect resource alias retain refere
     assert.equal(unresolved.fields[0].typeArg, null);
 });
 
-test("descriptor parsing and comparison preserve nested data and ignore key order", () =>
-{
-    const expected = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture",
-        attributes: [{ blueName: "items", cppType: "std::vector<ThingPtr>" }] });
-    expected.fields[0].typeArg = { kind: "list", itemType: { kind: "rootWeak", className: "Thing" } };
-    const source = renderClassFile(expected, { js: true });
-    const literal = JSON.stringify(expected.fields[0].typeArg);
-    const reordered = source.replace(literal, "{ itemType: { className: Thing, kind: 'rootWeak' }, kind: 'list' }");
-    assert.deepEqual(parseClassFile(reordered).fields[0].typeArg, expected.fields[0].typeArg);
-    assert.equal(compareClass(expected, parseClassFile(reordered), { strict: true }).summary.drift, false);
-    assert.equal(compareClass(expected, parseClassFile(reordered.replace("'rootWeak'", "'rootRef'"))).summary.typeMismatch, 1);
-    assert.equal(compareClass(expected, parseClassFile(reordered.replace("className: Thing", "className: Other"))).summary.typeMismatch, 1);
-    const metadata = { kind: "rootRef", className: "Thing", metadata: { label: "a,b{c}", enabled: true, ranks: [1, 2] } };
-    expected.fields[0].typeArg = metadata;
-    assert.deepEqual(parseClassFile(renderClassFile(expected, { js: true })).fields[0].typeArg, metadata);
-    expected.fields[0].typeArg = { kind: "string" };
-    const scalar = renderClassFile(expected, { js: true });
-    assert.equal(compareClass(expected, parseClassFile(scalar.replace('{"kind":"string"}', '"string"'))).summary.typeMismatch, 0);
-    assert.equal(compareClass(expected, parseClassFile(scalar.replace('{"kind":"string"}', '{"kind":"rootRef","className":"string"}'))).summary.typeMismatch, 1);
-});
-
-test("collection value shorthand matches value descriptors without becoming class references", () =>
+test("fixed-size members keep their value element type, not a class reference", () =>
 {
     // Existing source-backed EveSpaceObjectVSData overrides retain uint32[4]
     // bone offsets and Matrix4[2] custom mask storage.
@@ -320,26 +162,10 @@ test("collection value shorthand matches value descriptors without becoming clas
             { blueName: "boneOffsets", member: "boneOffsets", cppType: "uint32_t[4]" },
             { blueName: "customMaskMatrix", member: "customMaskMatrix", cppType: "Matrix4[2]" }
         ] });
-    const source = renderClassFile(expected, { js: true });
     assert.deepEqual(expected.fields.map(field => field.typeArg), ["uint32", "mat4"]);
-    for (const [shorthand, kind] of [["uint32", "uint32"], ["mat4", "mat4"], ["mat4", "matrix4"]])
-    {
-        const correct = source.replace(`array("${shorthand}")`, `array({ kind: "${kind}" })`);
-        assert.equal(compareClass(expected, parseClassFile(correct), { strict: true }).summary.drift, false);
-        const wrong = source.replace(`array("${shorthand}")`, `array({ kind: "rootRef", className: "${shorthand}" })`);
-        assert.equal(compareClass(expected, parseClassFile(wrong), { strict: true }).summary.typeMismatch, 1);
-    }
-    const fixture = deriveExpectedFields({ blueClass: "Fixture", cppClass: "Fixture",
-        attributes: [{ blueName: "items", cppType: "std::vector<ThingPtr>" }] });
-    for (const shorthand of ["string", "unknown", "uint32", "mat4"])
-    {
-        fixture.fields[0].typeArg = shorthand;
-        const text = renderClassFile(fixture, { js: true });
-        const correct = text.replace(`list("${shorthand}")`, `list({ kind: "${shorthand}" })`);
-        assert.equal(compareClass(fixture, parseClassFile(correct), { strict: true }).summary.drift, false);
-        const wrong = text.replace(`list("${shorthand}")`, `list({ kind: "rootRef", className: "${shorthand}" })`);
-        assert.equal(compareClass(fixture, parseClassFile(wrong), { strict: true }).summary.typeMismatch, 1);
-    }
+    const source = renderClassFile(expected, { js: true });
+    assert.match(source, /@type\.array\("uint32"\)/);
+    assert.match(source, /@type\.array\("mat4"\)/);
 });
 
 test("inline wire declarations defeat pointer spelling without changing reference or math declarations", () =>
@@ -377,28 +203,6 @@ function MakeAttributeDoc()
                 default: { json: [0, 0, 0, 1] }
             }
         ]
-    };
-}
-
-function MakeExpectedMethods()
-{
-    return {
-        fields: [],
-        methods: [
-            {
-                name: "SetPlacement",
-                blueName: "SetPlacement",
-                target: "SetPosition",
-                declaredOn: null,
-                macro: "MAP_METHOD_AND_WRAP"
-            }
-        ],
-        fallback: null,
-        meta: {
-            className: "AudEmitter",
-            cppClass: "AudEmitter",
-            family: "audio"
-        }
     };
 }
 
@@ -622,7 +426,8 @@ test("emitted classes use schema purposes and retain the deterministic fallback"
         js: true
     });
 
-    assert.ok(source.includes(`/** ${purpose} */`));
+    // Blue does not expose this class, so its JSDoc also carries @carbon.
+    assert.ok(source.includes(`/**\n * ${purpose}\n *\n * @carbon\n */`), source);
     assert.ok(!source.includes("purpose:") && !source.includes("family:"));
 
     const fallback = renderClassFile(expected, { doc: { family: "trinityCore" }, js: true });
@@ -659,225 +464,13 @@ test("emitted math fields import the combined runtime math subpath", () =>
     assert.doesNotMatch(source, /from "@carbonenginejs\/runtime\/vec3";/);
 });
 
-test("renamed Blue methods require Carbon provenance and one implementation status", () =>
-{
-    const parsed = parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            @meta.blue.renamed("SetPlacement")
-            @meta.adapted
-            @meta.reason("Web Audio placement seam.")
-            SetPlacement()
-            {
-                return true;
-            }
-        }
-    `);
-
-    const result = compareClass(MakeExpectedMethods(), parsed);
-    assert.equal(result.summary.methodMatch, 1);
-    assert.equal(result.summary.drift, false);
-});
-
-test("method checking distinguishes missing, unexposed, and incomplete methods", () =>
-{
-    const missing = compareClass(MakeExpectedMethods(), parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-        }
-    `));
-    assert.equal(missing.summary.missingMethod, 1);
-    assert.equal(missing.summary.drift, true);
-
-    const unexposed = compareClass(MakeExpectedMethods(), parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            SetPlacement()
-            {
-                return true;
-            }
-        }
-    `));
-    assert.equal(unexposed.summary.existingUnexposedMethod, 1);
-
-    const incomplete = compareClass(MakeExpectedMethods(), parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            @meta.blue.renamed("SetPlacement")
-            @meta.adapted
-            SetPlacement()
-            {
-                return true;
-            }
-        }
-    `));
-    assert.equal(incomplete.summary.methodMetadata, 1);
-    assert.match(incomplete.methods[0].notes.join(" "), /requires an explanation in the method JSDoc/);
-
-    const missingStatus = compareClass(MakeExpectedMethods(), parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            @meta.blue.renamed("SetPlacement")
-            SetPlacement()
-            {
-                return true;
-            }
-        }
-    `));
-    assert.equal(missingStatus.summary.methodMetadata, 1);
-    assert.match(missingStatus.methods[0].notes.join(" "), /exactly one implementation-status/);
-
-    const multipleStatuses = compareClass(MakeExpectedMethods(), parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            @meta.blue.renamed("SetPlacement")
-            @meta.implemented
-            @meta.notSupported
-            SetPlacement()
-            {
-                return true;
-            }
-        }
-    `));
-    assert.equal(multipleStatuses.summary.methodMetadata, 1);
-    assert.match(multipleStatuses.methods[0].notes.join(" "), /multiple implementation-status/);
-});
-
-test("additional Carbon methods are informative rather than Blue schema drift", () =>
-{
-    const parsed = parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            @meta.blue.renamed("SetPlacement")
-            @meta.implemented
-            SetPlacement()
-            {
-                return true;
-            }
-
-            @meta.blue.method
-            @meta.implemented
-            GetFront()
-            {
-                return null;
-            }
-        }
-    `);
-
-    const result = compareClass(MakeExpectedMethods(), parsed);
-    assert.equal(result.summary.methodMatch, 1);
-    assert.equal(result.summary.additionalCarbonMethod, 1);
-    assert.equal(result.summary.drift, false);
-});
-
-test("the define metadata is read from the decorator and from the call form alike", () =>
-{
-    // Both spellings exist in the runtime. The abstraction layer is imported
-    // straight from source by its own tests, and raw Node cannot parse decorator
-    // syntax, so those files declare through meta.define(Class, { ... }) instead.
-    // A parser that reads only the decorator sees the whole layer as undeclared.
-    const decorated = parseClassFile([
-        "import { type } from \"#schema\";",
-        "@meta.define({ name: \"Tr2Thing\" })",
-        "export class Tr2Thing {}"
-    ].join("\n"));
-
-    assert.equal(decorated.define.className, "Tr2Thing");
-
-    const called = parseClassFile([
-        "export class Tr2TextureALStub {}",
-        "meta.define(Tr2TextureALStub, { name: \"Tr2TextureALStub\" });"
-    ].join("\n"));
-
-    assert.equal(called.define.className, "Tr2TextureALStub");
-    assert.equal(called.define.blue, false);
-
-    // Carbon's exposure uses be; the removed CjsSchema facade is not a declaration owner.
-    const carbon = parseClassFile([
-        "export class Tr2Exposed {}",
-        "be.define(Tr2Exposed, { name: \"Tr2Exposed\" });"
-    ].join("\n"));
-
-    assert.equal(carbon.define.className, "Tr2Exposed");
-    assert.equal(carbon.define.blue, true);
-
-    const legacy = parseClassFile([
-        "export class Tr2Legacy {}",
-        "CjsSchema.define(Tr2Legacy, { name: \"Tr2Legacy\" });"
-    ].join("\n"));
-
-    assert.equal(legacy.define.className, null);
-
-    // A bare define( is any helper of that name, never a class define.
-    const bare = parseClassFile([
-        "export class Tr2Helper {}",
-        "define(Tr2Helper, { name: \"Tr2Helper\" });",
-        "registry.meta.define(Tr2Helper, { name: \"Tr2Helper\" });"
-    ].join("\n"));
-
-    assert.equal(bare.define.className, null);
-});
-
-test("a declared donor is read, and a qualified one keeps only its class", () =>
-{
-    // Carbon compiles ONE backend, so its stub and metal classes are both
-    // TrinityALImpl::Tr2TextureAL. We ship every backend together, so the
-    // suffix moves onto the JS class name and `carbon:` names the donor the
-    // schema lookup should follow.
-    const suffixed = parseClassFile([
-        "export class Tr2TextureALStub {}",
-        "meta.define(Tr2TextureALStub, { name: \"Tr2TextureALStub\", carbon: \"Tr2TextureAL\" });"
-    ].join("\n"));
-
-    assert.equal(suffixed.define.className, "Tr2TextureALStub");
-    assert.equal(suffixed.define.carbon, "Tr2TextureAL");
-    assert.equal(suffixed.define.modelledOn, null);
-
-    const qualified = parseClassFile([
-        "@meta.define({ name: \"CjsBitmapDimensions\", carbon: \"ImageIO::BitmapDimensions\" })",
-        "export class CjsBitmapDimensions {}"
-    ].join("\n"));
-
-    assert.equal(qualified.define.carbon, "BitmapDimensions");
-});
-
-test("modelledOn is read separately, because it is the opposite claim", () =>
-{
-    // `carbon:` says this class IS that donor under another name. `modelledOn:`
-    // says it deliberately does NOT replicate it, so nothing should compare the
-    // two surfaces. Collapsing them would make a declined port look like a
-    // failed one.
-    const parsed = parseClassFile([
-        "@meta.define({ name: \"CjsWebgpuWorkQueue\", modelledOn: \"MetalWorkQueue\" })",
-        "export class CjsWebgpuWorkQueue {}"
-    ].join("\n"));
-
-    assert.equal(parsed.define.modelledOn, "MetalWorkQueue");
-    assert.equal(parsed.define.carbon, null);
-});
-
-test("a class with no define reports null metadata rather than throwing", () =>
-{
-    const parsed = parseClassFile("export class Plain {}");
-
-    assert.equal(parsed.define.className, null);
-    assert.equal(parsed.define.carbon, null);
-    assert.equal(parsed.define.modelledOn, null);
-});
-
 function MakeEditFlagDoc()
 {
     return {
         family: "audio",
         blueClass: "AudEmitter",
         cppClass: "AudEmitter",
+        blue: { exposures: [ { name: "AudEmitter" } ], interfaces: [] },
         attributes: [
             { blueName: "persisted", member: "m_persisted", cppType: "float", flags: ["PERSIST"], default: { json: 0 } },
             { blueName: "edited", member: "m_edited", cppType: "float", flags: ["READWRITE", "PERSIST", "NOTIFY"], default: { json: 0 } },
@@ -948,172 +541,16 @@ test("a name exposed as both attribute and property preserves separate roles and
     assert.equal(expected.fields[1].setter, "SetValue");
 });
 
-test("a base Carbon never exposes takes its flags from the subclasses that do", (t) =>
-{
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "carbon-class-base-"));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-    const base = {
-        family: "lights", blueClass: "FixtureLight", cppClass: "FixtureLight",
-        fields: [
-            { cppName: "m_radius", cppType: "float" },
-            { cppName: "m_profile", cppType: "float" },
-            { cppName: "m_hidden", cppType: "float" }
-        ]
-    };
-    const sub = (name, profileFlags) => ({
-        family: "lights", blueClass: name, cppClass: name,
-        attributes: [
-            { blueName: "radius", member: "m_radius", cppType: "float", declaredOn: "FixtureLight", flags: [ "READWRITE", "PERSIST" ] },
-            { blueName: "profile", member: "m_profile", cppType: "float", declaredOn: "FixtureLight", flags: profileFlags }
-        ]
-    });
-    WriteSchema(root, "lights", "FixtureLight", base);
-    WriteSchema(root, "lights", "FixturePointLight", sub("FixturePointLight", [ "READ" ]));
-    WriteSchema(root, "lights", "FixtureSpotLight", sub("FixtureSpotLight", [ "READWRITE" ]));
-
-    const expected = deriveExpectedFields(base, { schemaRoot: root, family: "lights" });
-    const byName = Object.fromEntries(expected.fields.map(field => [ field.name, field ]));
-
-    assert.deepEqual(byName.radius.editFlags, [ "READ", "WRITE", "PERSIST" ]);
-    assert.equal(byName.radius.editFlagConflict, undefined);
-    assert.deepEqual(byName.hidden.editFlags, []);
-    assert.deepEqual(byName.profile.editFlagConflict.map(item => item.exposers), [ [ "FixturePointLight" ], [ "FixtureSpotLight" ] ]);
-
-    const result = compareClass(expected, parseClassFile(`
-@meta.define({ name: "FixtureLight" })
-export class FixtureLight
-{
-    @be.mapAttribute(be.READWRITE | be.PERSIST)
-    @meta.type.float32
-    radius = 0;
-
-    @be.mapAttribute(be.READWRITE)
-    @meta.type.float32
-    profile = 0;
-
-    @meta.type.float32
-    hidden = 0;
-}
-`));
-    const notes = Object.fromEntries(result.fields.map(field => [ field.name, field.notes.join(" | ") ]));
-    assert.doesNotMatch(notes.radius, /edit-flags differ/u);
-    assert.doesNotMatch(notes.profile, /edit-flags differ/u);
-    assert.match(notes.profile, /subclass exposures disagree on edit flags: FixturePointLight \[READ\]; FixtureSpotLight \[READ, WRITE\]/u);
-});
-
-test("edit flags are compared as a set, reporting missing and extra flags", () =>
-{
-    const expected = deriveExpectedFields(MakeEditFlagDoc());
-    const result = compareClass(expected, parseClassFile(`
-        @meta.define({ name: "AudEmitter", family: "audio" })
-        export class AudEmitter extends CjsModel
-        {
-            @be.mapAttribute(be.READWRITE | be.PERSIST)
-            @meta.type.float32
-            persisted = 0;
-
-            @be.mapAttribute(be.NOTIFY | be.PERSIST)
-            @meta.type.float32
-            edited = 0;
-
-            @be.mapAttribute(be.PERSISTONLY)
-            @meta.type.float32
-            stored = 0;
-        }
-    `));
-    const notes = Object.fromEntries(result.fields.map(field => [ field.name, (field.notes || []).join("; ") ]));
-
-    assert.match(notes.persisted, /edit-flags differ \(extra READ, WRITE\)/u);
-    assert.match(notes.edited, /edit-flags differ \(missing READ, WRITE\)/u);
-    assert.doesNotMatch(notes.stored, /edit-flags differ/u);
-    assert.equal(result.summary.missingIoFlag, 2);
-});
-
-test("emitted classes carry the decorators for the exact flag set", () =>
+test("emitted bag rows carry the exact flag set", () =>
 {
     const doc = MakeEditFlagDoc();
     const source = renderClassFile(deriveExpectedFields(doc), { doc, js: true });
 
-    assert.match(source, /@be\.mapAttribute\(be\.PERSIST\)\n  @type\.float32\n  persisted/u);
-    assert.match(source, /@be\.mapAttribute\(be\.READWRITE \| be\.PERSIST \| be\.NOTIFY\)\n  @type\.float32\n  edited/u);
-    assert.match(source, /@be\.mapAttribute\(be\.PERSISTONLY\)\n  @type\.float32\n  stored/u);
+    assert.ok(source.includes('[ be.ATTR, "persisted", be.PERSIST ]'), source);
+    assert.ok(source.includes('[ be.ATTR, "edited", be.READWRITE | be.PERSIST | be.NOTIFY ]'), source);
+    assert.ok(source.includes('[ be.ATTR, "stored", be.PERSISTONLY ]'), source);
+    assert.match(source, /  @type\.float32\n  persisted/u);
 });
-
-test("method reasons accept attached JSDoc and retain legacy decorators", () =>
-{
-    const sources = [
-        `/** Adapted: Uses injected audio services. */
-        @meta.blue.renamed("SetPlacement")
-        @meta.adapted
-        SetPlacement() { return true; }`,
-        `/**
-         * Applies placement.
-         *
-         * Adapted: Uses injected
-         * audio services.
-         *
-         * @returns {boolean} Completion.
-         */
-        @meta.blue.renamed(
-            "SetPlacement"
-        )
-        @meta.adapted
-        SetPlacement() { return true; }`,
-        `/** Custom: Supplies a JavaScript-only entry point. */
-        @meta.blue.renamed("SetPlacement") @meta.ours
-        SetPlacement() { return true; }`,
-        `@meta.blue.renamed("SetPlacement")
-        @meta.adapted
-        @meta.reason("Legacy reason")
-        SetPlacement() { return true; }`
-    ];
-    for (const member of sources)
-    {
-        for (const newline of ["\n", "\r\n"])
-        {
-            const source = `export class AudEmitter { ${member}\n}`.replaceAll("\n", newline);
-            const parsed = parseClassFile(source);
-            assert.equal(parsed.methods[0].hasReason, true, source);
-            assert.equal(compareClass(MakeExpectedMethods(), parsed).summary.methodMetadata, 0);
-        }
-    }
-});
-
-test("method reasons reject unrelated comments, wrong statuses and examples", () =>
-{
-    const prefixes = [
-        "/** Adapted: */",
-        "/** Custom: Wrong status. */",
-        "// Adapted: Ordinary comment.",
-        "/* Adapted: Ordinary comment. */",
-        "/** @example\n * Adapted: Only an example.\n */",
-        "/** Adapted: Old member. */\n Previous() {}",
-        "/** Adapted: Old field. */\n value = 1;",
-        "/** Adapted: Interrupted. */\n // not attached",
-        "value = '/** Adapted: Quoted text. */';",
-        "value = `/** Adapted: Template text. */`;"
-    ];
-    for (const prefix of prefixes)
-    {
-        const parsed = parseClassFile(`export class AudEmitter
-        {
-            ${prefix}
-            @meta.blue.renamed("SetPlacement")
-            @meta.adapted
-            SetPlacement() { return true; }
-        }`);
-        const method = parsed.methods.find(item => item.name === "SetPlacement");
-        assert.equal(method.hasReason, false, prefix);
-    }
-    const classDoc = parseClassFile(`/** Adapted: Class explanation. */
-        export class AudEmitter {
-            @meta.blue.renamed("SetPlacement")
-            @meta.adapted
-            SetPlacement() { return true; }
-        }`);
-    assert.equal(classDoc.methods[0].hasReason, false);
-});
-
 
 function MakeShipPropertyDoc()
 {
@@ -1123,6 +560,7 @@ function MakeShipPropertyDoc()
         family: "eve",
         blueClass: "FixtureShip",
         cppClass: "FixtureShip",
+        blue: { exposures: [ { name: "FixtureShip" } ], interfaces: [] },
         attributes: [{
             blueName: "boosters", member: "m_boosters", cppType: "EveBoosterSet2Ptr",
             flags: ["PERSISTONLY"],
@@ -1135,54 +573,23 @@ function MakeShipPropertyDoc()
     };
 }
 
-test("stored and live ship declarations survive emission, parsing and comparison", () =>
+test("stored and live ship declarations are separate rows: the stored member and the property on its accessors", () =>
 {
     const doc = MakeShipPropertyDoc();
-    const expected = deriveExpectedFields(doc);
-    const source = renderClassFile(expected, { doc, js: true });
-    const parsed = parseClassFile(source);
-    const result = compareClass(expected, parsed, { strict: true });
+    const source = renderClassFile(deriveExpectedFields(doc), { doc, js: true });
 
-    assert.match(source, /@be\.mapAttribute\(be\.PERSISTONLY, "boosters"\)/);
+    // The stored member is private in JS; MAP_PROPERTY sits on the accessor of the exposed name.
+    assert.ok(source.includes('[ be.ATTR, "boosters", be.PERSISTONLY, "_boosters" ]'), source);
+    assert.ok(source.includes('[ be.PROP, "boosters" ]'), source);
     assert.match(source, /_boosters = null;/);
-    // MAP_PROPERTY is be.mapProperty on the getter; the name repeats the key, so it is left out.
-    assert.match(source, /@be\.mapProperty\(\)\s+@type\.object\.ref\("EveBoosterSet2"\)\s+@meta\.notImplemented\s+get boosters/);
-    assert.doesNotMatch(source, /@be\.mapProperty\w*\([^)]*\)\s+(?:@\S+\s+)*set boosters/);
-    assert.match(source, /get boosters\(\)/);
-    assert.match(source, /set boosters\(value\)/);
-    assert.match(source, /@meta\.notImplemented\s+get boosters/);
+    assert.match(source, /@notImplemented\n   \*\/\n  @type\.object\.ref\("EveBoosterSet2"\)\n  get boosters\(\)/);
+    assert.match(source, /Carbon property setter SetBoosters\.\n   \*\n   \* @notImplemented\n   \*\/\n  set boosters\(value\)/);
     assert.match(source, /FixtureShip\.SetBoosters is not implemented/);
-    assert.deepEqual(parsed.fields.map(field => [field.role, field.name, field.key]), [
-        ["member", "boosters", "_boosters"], ["property", "boosters", "boosters"]
-    ]);
-    assert.equal(parsed.fields[1].get, true);
-    assert.equal(parsed.fields[1].set, true);
-    assert.equal(result.summary.match, 2);
-    assert.equal(result.summary.drift, false);
-    assert.equal(result.fields[1].expected.getterReturnType, "EveBoosterSet2*");
-    assert.equal(result.fields[1].expected.setterParameterType, "EveBoosterSet2 *");
-
-    // Counterexample: the old emitter passed a field with merged flags and
-    // silently omitted the setter. The role-aware checker must reject it.
-    const merged = parseClassFile(`
-        @meta.define({ name: "FixtureShip", family: "eve" })
-        export class FixtureShip extends CjsModel
-        {
-            @be.mapAttribute(be.READWRITE | be.PERSISTONLY)
-            @meta.type.rootRef("EveBoosterSet2")
-            boosters = null;
-        }
-    `);
-    const rejected = compareClass(expected, merged, { strict: true });
-    assert.equal(rejected.summary.missingInFile, 1);
-    assert.equal(rejected.summary.missingIoFlag, 1);
-    assert.equal(rejected.summary.drift, true);
-    assert.equal(rejected.fields.find(field => field.verdict === "missing-in-file").expected.role, "property");
+    assert.doesNotMatch(source, /@meta\.|@be\.map/);
 });
 
-// BlueExposureMacrosPython.h:182-230: MAP_PROPERTY_PERSISTED is READWRITE | PERSIST and
-// MAP_PROPERTY_READONLY is READ. Ours derives them from the accessors and persisted.
-test("blue.property flags are derived from the accessors and persisted", () =>
+// BlueExposureMacrosPython.h:182-230: MAP_PROPERTY_PERSISTED is READWRITE | PERSIST and MAP_PROPERTY_READONLY is READ.
+test("property rows follow the property macro", () =>
 {
     const doc = MakeShipPropertyDoc();
     doc.attributes = [];
@@ -1191,55 +598,11 @@ test("blue.property flags are derived from the accessors and persisted", () =>
         { blueName: "boosterCount", macro: "MAP_PROPERTY_READONLY", getter: "GetBoosterCount", readOnly: true,
             cppType: "uint32_t", getterReturnType: "uint32_t" }
     ];
-    const expected = deriveExpectedFields(doc);
-    const source = renderClassFile(expected, { doc, js: true });
-    assert.match(source, /@be\.mapPropertyPersisted\(\)\s+@type\.object\.ref\("EveBoosterSet2"\)/);
-    assert.match(source, /@be\.mapPropertyReadOnly\(\)\s+@type\.uint32\s+@meta\.notImplemented\s+get boosterCount/);
-    assert.doesNotMatch(source, /@(?:blue|be)\.(?:read|readwrite|persist)\b|@be\.mapAttribute/);
-    const parsed = parseClassFile(source);
-    const byName = Object.fromEntries(parsed.fields.map(field => [ field.name, field ]));
-    assert.deepEqual(byName.boosters.editFlags, [ "READ", "WRITE", "PERSIST" ]);
-    assert.deepEqual(byName.boosterCount.editFlags, [ "READ" ]);
-    const result = compareClass(expected, parsed, { strict: true });
-    assert.equal(result.summary.drift, false);
-
-    const unpersisted = parseClassFile(source.replace("@be.mapPropertyPersisted()", "@be.mapProperty()"));
-    const drift = compareClass(expected, unpersisted, { strict: true });
-    assert.equal(drift.summary.missingIoFlag, 1);
-    assert.match(drift.fields.find(field => field.expected?.name === "boosters").notes.join(" "),
-        /expect @be\.mapPropertyPersisted\(\)/);
-});
-
-test("new namespace aliases retain stored member names, indices and live accessor types", () =>
-{
-    const parsed = parseClassFile(`
-        @meta.define({ name: "FixtureShip", family: "eve" })
-        export class FixtureShip extends CjsModel
-        {
-            @blue.attribute("boosters", { index: 3 })
-            @meta.edit.persistOnly
-            @meta.type.rootRef(EveBoosterSet2)
-            _boosters = null;
-
-            @meta.property("boosters")
-            @meta.edit.readwrite
-            @meta.type.rootRef("EveBoosterSet2")
-            get boosters() { return this._boosters; }
-
-            @meta.property("boosters")
-            set boosters(value) { this.SetBoosters(value); }
-        }
-    `);
-    assert.equal(parsed.define.className, "FixtureShip");
-    assert.equal(parsed.fields[0].index, 3);
-    assert.equal(parsed.fields[0].typeArg, "EveBoosterSet2");
-    assert.equal(parsed.fields.length, 2);
-    assert.equal(compareClass(deriveExpectedFields(MakeShipPropertyDoc()), parsed, { strict: true }).summary.drift, false);
-
-    const expected = deriveExpectedFields(MakeShipPropertyDoc());
-    expected.fields[0].index = 3;
-    assert.match(renderClassFile(expected, { js: true }), /@be\.mapAttribute__Index\(be\.\w+(?: \| be\.\w+)*, "boosters", 3\)/);
-    assert.equal(parseClassFile(`@meta.define("Fixture") export class Fixture {}`).define.className, "Fixture");
+    const source = renderClassFile(deriveExpectedFields(doc), { doc, js: true });
+    assert.ok(source.includes('[ be.PROP_PERSISTED, "boosters" ]'), source);
+    assert.ok(source.includes('[ be.PROP_RO, "boosterCount" ]'), source);
+    assert.match(source, /@type\.uint32\n  get boosterCount/);
+    assert.doesNotMatch(source, /be\.ATTR/);
 });
 
 test("a base's stored member does not hide a separately inherited live property", (t) =>
@@ -1273,10 +636,9 @@ test("narrow and wide strings remain distinct through the generator pipeline", (
     const expected = deriveExpectedFields(doc);
     assert.deepEqual(expected.fields.map(field => field.kind), ["string", "wstring", "wstring", "wstring"]);
     const source = renderClassFile(expected, { doc, js: true });
+    assert.match(source, /@type\.string\s+name = "";/);
     assert.match(source, /@type\.wstring\s+prefix = "";/);
-    assert.equal(compareClass(expected, parseClassFile(source), { strict: true }).summary.drift, false);
-    const oldSource = source.replaceAll("@type.wstring", "@type.string");
-    assert.equal(compareClass(expected, parseClassFile(oldSource), { strict: true }).summary.typeMismatch, 3);
+    assert.equal((source.match(/@type\.wstring/g) || []).length, 3);
 });
 
 test("weak references retain their distinct type rather than becoming strong references", () =>
@@ -1293,15 +655,14 @@ test("weak references retain their distinct type rather than becoming strong ref
     assert.equal(expected.fields[0].typeArg, "FixtureShip");
     const source = renderClassFile(expected, { doc, js: true });
     assert.match(source, /@type\.object\.weak\("FixtureShip"\)/);
-    assert.equal(compareClass(expected, parseClassFile(source), { strict: true }).summary.drift, false);
-    assert.equal(compareClass(expected, parseClassFile(source.replace("@type.object.weak", "@type.object.ref"))).summary.typeMismatch, 1);
+    assert.doesNotMatch(source, /@type\.object\.ref/);
 });
 
-test("known method signatures survive derivation, comparison reports and emitted comments", () =>
+test("known method signatures survive derivation and the emitted JSDoc; the method keeps its C++ name", () =>
 {
     const parameters = [{ type: "float", name: "scale", default: "1.0f" }];
     const doc = {
-        family: "eve", blueClass: "FixtureMethod", cppClass: "FixtureMethod",
+        family: "eve", blueClass: "FixtureMethod", cppClass: "FixtureMethod", blue: { exposures: [ { name: "FixtureMethod" } ], interfaces: [] },
         methods: [{
             blueName: "Scale", target: "SetScale", macro: "MAP_METHOD_AND_WRAP",
             returnType: "void", parameters
@@ -1309,52 +670,21 @@ test("known method signatures survive derivation, comparison reports and emitted
     };
     const expected = deriveExpectedFields(doc);
     const source = renderClassFile(expected, { doc, js: true });
-    const result = compareClass(expected, parseClassFile(source));
     assert.equal(expected.methods[0].returnType, "void");
     assert.deepEqual(expected.methods[0].parameters, parameters);
-    assert.equal(result.methods[0].expected.returnType, "void");
-    assert.deepEqual(result.methods[0].expected.parameters, parameters);
     assert.match(source, /Native signature: void SetScale\(float scale\)/);
-    assert.match(source, /Scale\(\.\.\.args\)/);
-    assert.equal(result.summary.drift, false);
-});
-
-
-test("property metadata on a setter names the whole getter/setter declaration", () =>
-{
-    const parsed = parseClassFile(`
-        export class Fixture
-        {
-            get current() { return this._current; }
-
-            @meta.property("boosters", { index: 2 })
-            @meta.type.rootRef("FixtureChild")
-            @meta.edit.readwrite
-            set current(value) { this._current = value; }
-        }
-    `);
-    assert.equal(parsed.fields.length, 1);
-    assert.equal(parsed.fields[0].name, "boosters");
-    assert.equal(parsed.fields[0].key, "current");
-    assert.equal(parsed.fields[0].role, "property");
-    assert.equal(parsed.fields[0].index, 2);
-    assert.equal(parsed.fields[0].typeArg, "FixtureChild");
-    assert.deepEqual(parsed.fields[0].editFlags, ["READ", "WRITE"]);
+    // The row maps the exposed name to the C++ method, which keeps its Carbon name.
+    assert.ok(source.includes('[ be.METHOD, "Scale", be.WRAP, "SetScale" ]'), source);
+    assert.match(source, /\n  SetScale\(\.\.\.args\)/);
+    assert.doesNotMatch(source, /@renamed/);
 });
 
 test("generated classes take their base from Carbon, never from an option", () =>
 {
     const doc = { blueClass: "Fixture", cppClass: "Fixture", family: "eve", attributes: [] };
-    const expected = deriveExpectedFields(doc);
-    const lineage = deriveCarbonLineage(doc);
-    const source = renderClassFile(expected, { js: true, doc });
+    const source = renderClassFile(deriveExpectedFields(doc), { js: true, doc });
     assert.match(source, /export class Fixture\s*\{/);
     assert.doesNotMatch(source, /CjsModel|runtime\/model/);
-    assert.equal(compareClass(expected, parseClassFile(source), { strict: true, lineage }).summary.drift, false);
-    const legacy = source.replace("export class Fixture", "export class Fixture extends CjsModel");
-    const result = compareClass(expected, parseClassFile(legacy), { strict: true, lineage });
-    assert.equal(result.summary.drift, true);
-    assert.equal(result.fields.find(item => item.verdict === "lineage").kind, "extends-no-carbon-base");
 
     const based = { ...doc, bases: [ "NativeBase" ] };
     const explicit = renderClassFile(deriveExpectedFields(based), { js: true, doc: based });
@@ -1365,66 +695,3 @@ test("generated classes take their base from Carbon, never from an option", () =
     assert.match(unresolved, /\/\/ Review: NativeBase has no module to import from/);
 });
 
-
-test("compact namespaces preserve legacy parsed records and separate UI hints", () =>
-{
-    const legacy = `
-@type.define({ name: "CompactFixture", family: "trinity" })
-export class CompactFixture {
-  @meta.attribute("exposed") @type.float32 @edit.readwrite @edit.persist @edit.notify
-  _value = 1;
-  @meta.property("exposed") @type.float32 @edit.read @impl.implemented
-  get value() { return this._value; }
-  @type.resource("Texture") @edit.hidden
-  texture = null;
-  @type.int32 @type.enum("Options") @edit.flags
-  options = 0;
-  @type.list("Part") @edit.rpersist
-  parts = [];
-  /** Adapted: callback receives its context explicitly. */
-  @carbon.renamed("Apply") @carbon.contextual(["render"]) @impl.adapted
-  apply(context) {}
-  /** Custom: JavaScript host helper. */
-  @impl.custom
-  helper() {}
-}`;
-    const compact = legacy.replaceAll("@type.define", "@meta.define")
-        .replaceAll("@type.", "@meta.type.").replaceAll("@edit.", "@meta.blue.")
-        .replaceAll("@carbon.", "@meta.blue.").replaceAll("@impl.custom", "@meta.ours")
-        .replaceAll("@impl.", "@meta.");
-    assert.deepEqual(parseClassFile(compact), parseClassFile(legacy));
-    const hints = parseClassFile(`export class Hints {
-      @meta.type.float32 @meta.ui.hidden @meta.ui.readOnly
-      value = 0;
-    }`).fields[0];
-    assert.equal(hints.hasIo, false);
-    assert.deepEqual(hints.editFlags, []);
-    const adapted = parseClassFile(compact).methods.find(method => method.name === "apply");
-    assert.deepEqual(adapted.carbonOriginalNames, ["Apply"]);
-    assert.equal(adapted.hasReason, true);
-    assert.equal(parseClassFile(compact.replace("@meta.adapted", "")).methods.find(method => method.name === "apply").hasImpl, false);
-    assert.equal(parseClassFile(compact.replace('@meta.blue.renamed("Apply")', "")).methods.find(method => method.name === "apply").hasCarbon, false);
-    assert.deepEqual(parseClassFile(compact).methods.find(method => method.name === "helper").implStatusNames, ["custom"]);
-});
-
-test("blue.abstract reads as Carbon's method stamp plus implementation status abstract", () =>
-{
-    const parsed = parseClassFile(`
-        @blue.define("IProbe")
-        export class IProbe
-        {
-            @blue.abstract
-            Run(_count) {}
-
-            @meta.abstract
-            Ours() {}
-        }
-    `);
-    const run = parsed.methods.find(method => method.name === "Run");
-    assert.equal(run.hasCarbon, true);
-    assert.deepEqual(run.carbonNames, [ "method" ]);
-    assert.deepEqual(run.implStatusNames, [ "abstract" ]);
-    const ours = parsed.methods.find(method => method.name === "Ours");
-    assert.equal(ours.hasCarbon, false);
-    assert.deepEqual(ours.implStatusNames, [ "abstract" ]);
-});
