@@ -118,7 +118,15 @@ export class CjsToolBlueHost
         return run;
     }
 
-    /** Runs work with resMan's frame running. */
+    /**
+     * Runs work with resMan's frame running.
+     *
+     * The first concurrent run starts a 1 ms interval that calls
+     * `blue.resMan.Update()`; the last one to finish stops it.
+     * @template T
+     * @param {function(): Promise<T>} work The work.
+     * @returns {Promise<T>} Its result.
+     */
     static async withFrame(work)
     {
         if (active++ === 0)

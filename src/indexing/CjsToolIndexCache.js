@@ -8,6 +8,13 @@ export class CjsToolIndexCache
 
     /**
      * Creates an index cache backed by the shared tools-core cache.
+     *
+     * @param {object} [options={}] Cache options.
+     * @param {string} [options.directory] Cache root for a new `CjsToolCache`;
+     *   ignored when `cache` is given.
+     * @param {CjsToolCache} [options.cache=new CjsToolCache(directory)] Shared
+     *   cache to adapt.
+     * @throws {TypeError} When `cache` is not a `CjsToolCache`.
      */
     constructor({ directory, cache = new CjsToolCache(directory) } = {})
     {
@@ -23,6 +30,12 @@ export class CjsToolIndexCache
 
     /**
      * Gets the deterministic cache path for one build index.
+     *
+     * Forwards to `CjsToolCache.GetIndexPath`.
+     *
+     * @param {...(string|number|object)} identity Target, build and file name,
+     *   or an identity object, as `CjsToolCache.GetIndexPath` takes them.
+     * @returns {string} Absolute index path.
      */
     GetIndexPath(...identity)
     {
@@ -31,6 +44,14 @@ export class CjsToolIndexCache
 
     /**
      * Gets the deterministic cache path for one content-addressed payload.
+     *
+     * Payloads are shared across targets, so only the location selects the
+     * path.
+     *
+     * @param {string|null} _target Target id; unused.
+     * @param {string} _root Index root, such as `res`; unused.
+     * @param {string} location Indexed storage path, shard first.
+     * @returns {string} Absolute payload path under the shared ResFiles tree.
      */
     GetPayloadPath(_target, _root, location)
     {
@@ -39,6 +60,13 @@ export class CjsToolIndexCache
 
     /**
      * Reads cached build-index bytes or returns null when absent.
+     *
+     * Forwards to `CjsToolCache.ReadIndex`.
+     *
+     * @param {...(string|number|object)} identity Target, build and file name,
+     *   or an identity object, as `CjsToolCache.ReadIndex` takes them.
+     * @returns {Promise<{cachePath: string, bytes: Buffer}|null>} The cached
+     *   path and bytes, or null when absent.
      */
     async ReadIndex(...identity)
     {
@@ -47,6 +75,13 @@ export class CjsToolIndexCache
 
     /**
      * Writes immutable build-index bytes to their deterministic location.
+     *
+     * Forwards to `CjsToolCache.WriteIndex`.
+     *
+     * @param {...(string|number|object|Uint8Array|ArrayBuffer)} identity
+     *   Target, build, file name and bytes, as `CjsToolCache.WriteIndex` takes
+     *   them.
+     * @returns {Promise<string>} The absolute path written.
      */
     async WriteIndex(...identity)
     {
@@ -55,6 +90,12 @@ export class CjsToolIndexCache
 
     /**
      * Reads cached payload bytes or returns null when absent.
+     *
+     * @param {string|null} _target Target id; unused.
+     * @param {string} _root Index root, such as `res`; unused.
+     * @param {string} location Indexed storage path, shard first.
+     * @returns {Promise<{bytes: Buffer, cachePath: string}|null>} The cached
+     *   bytes and path, or null when absent.
      */
     async ReadPayload(_target, _root, location)
     {
@@ -63,6 +104,14 @@ export class CjsToolIndexCache
 
     /**
      * Writes immutable payload bytes to their content-addressed location.
+     *
+     * An existing payload at the same location is kept.
+     *
+     * @param {string|null} _target Target id; unused.
+     * @param {string} _root Index root, such as `res`; unused.
+     * @param {string} location Indexed storage path, shard first.
+     * @param {Uint8Array|ArrayBuffer} bytes Validated payload bytes.
+     * @returns {Promise<string>} The absolute payload path.
      */
     async WritePayload(_target, _root, location, bytes)
     {

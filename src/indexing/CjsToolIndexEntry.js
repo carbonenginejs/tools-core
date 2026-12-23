@@ -6,6 +6,28 @@ export class CjsToolIndexEntry
 
     /**
      * Creates a normalized resource declaration while retaining its source row.
+     *
+     * Also sets the legacy aliases `storagePath`, `md5`, `size` and `appFile`
+     * for `location`, `checksum`, `uncompressedSize` and `binaryOperation`.
+     *
+     * @param {object} options Entry fields.
+     * @param {string} options.logicalPath Logical resource path; a missing root
+     *   becomes `res:/`.
+     * @param {string} [options.sourceLogicalPath=logicalPath] The path as the row
+     *   wrote it; trimmed, with forward slashes.
+     * @param {string} options.location Provider-relative storage path.
+     * @param {string|null} [options.checksum=null] Hex md5; empty means none.
+     * @param {number|string|null} [options.uncompressedSize=null] Byte size.
+     * @param {number|string|null} [options.compressedSize=null] Compressed byte
+     *   size.
+     * @param {number|string|null} [options.binaryOperation=null] Index
+     *   binary-operation column.
+     * @param {number|null} [options.lineNumber=null] Source row number, used in
+     *   errors.
+     * @param {string|null} [options.rawLine=null] Source row text.
+     * @param {Array<string>} [options.columns=[]] Source row columns.
+     * @throws {Error} When a path is empty or unsafe, the checksum is not 32
+     *   hexadecimal characters, or a size is not a non-negative safe integer.
      */
     constructor({
         logicalPath,
@@ -59,6 +81,10 @@ export class CjsToolIndexEntry
 
     /**
      * Creates a resource declaration from an existing value.
+     *
+     * @param {CjsToolIndexEntry|object} value An entry, returned unchanged, or
+     *   the fields the constructor takes.
+     * @returns {CjsToolIndexEntry} The entry.
      */
     static from(value)
     {
@@ -69,6 +95,18 @@ export class CjsToolIndexEntry
 
 /**
  * Parses one two-to-six-column index row.
+ *
+ * Columns, comma-separated and trimmed: logical path, location, checksum,
+ * uncompressed size, compressed size, binary operation.
+ *
+ * @param {string} line Index row text.
+ * @param {number} [lineNumber=1] Row number, used in errors.
+ * @param {string} [defaultRoot="res"] Root given to a logical path without
+ *   one.
+ * @returns {CjsToolIndexEntry} The parsed entry.
+ * @throws {TypeError} When `line` is not a string.
+ * @throws {Error} When the row has fewer than two or more than six columns,
+ *   misses its logical path or location, or holds an invalid value.
  */
 export function parseIndexEntry(line, lineNumber = 1, defaultRoot = "res")
 {
@@ -107,6 +145,15 @@ export function parseIndexEntry(line, lineNumber = 1, defaultRoot = "res")
 
 /**
  * Normalizes a logical resource path while retaining its explicit prefix.
+ *
+ * The path is trimmed, lower-cased and given forward slashes; empty segments
+ * are dropped.
+ *
+ * @param {string} value Logical path, with or without a `<root>:/` prefix.
+ * @param {string} [defaultRoot="res"] Root used when the path has none.
+ * @returns {string} The normalized `<root>:/<path>`.
+ * @throws {Error} When the path is empty, its root is invalid, or a segment
+ *   is `.`, `..` or holds NUL.
  */
 export function normalizeLogicalPath(value, defaultRoot = "res")
 {
@@ -139,6 +186,14 @@ export function normalizeLogicalPath(value, defaultRoot = "res")
 
 /**
  * Normalizes a provider-relative CDN storage path.
+ *
+ * The path is trimmed and given forward slashes; empty segments are dropped.
+ * Case is kept.
+ *
+ * @param {string} value Storage path.
+ * @returns {string} The normalized storage path.
+ * @throws {Error} When the path is empty or a segment is `.`, `..` or holds
+ *   NUL.
  */
 export function normalizeStoragePath(value)
 {

@@ -24,6 +24,12 @@ export class CjsToolIndexAnswerCatalog
      * registered on a BluePaths as a remote file system. Resource path inserts
      * are decided by its FileExists, as Carbon's SOF asks BePaths
      * (EveSOFDNA.cpp:11-14). One per exact build, since a host serves several.
+     *
+     * @param {{ Match: function(string, object): ReadonlyArray<object> }} source
+     *   The exact-build source, such as a `CjsToolIndexOverlaySource`; its
+     *   `target`, `game`, `provider`, `buildRef`, `build` and `client` are
+     *   copied when present.
+     * @throws {TypeError} When the source has no `Match` method.
      */
     constructor(source)
     {
@@ -60,25 +66,55 @@ export class CjsToolIndexAnswerCatalog
         return CreateIndexFileSystem(source.Match("res:/**", { root: "res" }));
     }
 
-    /** Checks the composed exact-build view for one logical resource. */
+    /**
+     * Checks the composed exact-build view for one logical resource.
+     *
+     * @param {string} logicalPath Logical path; `res:/` when it has no root.
+     * @returns {boolean} True when the view holds the path.
+     * @throws {Error} When the path is empty or unsafe.
+     */
     Has(logicalPath)
     {
         return this.#pathSet.has(normalizeLogicalPath(logicalPath));
     }
 
-    /** Lists the complete composed res:/ view for transitional clients. */
+    /**
+     * Lists the complete composed res:/ view for transitional clients.
+     *
+     * @returns {ReadonlyArray<string>} Every normalized `res:/` path, sorted,
+     *   frozen.
+     */
     ListResFiles()
     {
         return this.#paths;
     }
 
-    /** Lists indexed billboard resources as complete res:/ paths. */
+    /**
+     * Lists indexed billboard resources as complete res:/ paths.
+     *
+     * @returns {ReadonlyArray<string>} Paths under `res:/video/billboards/`,
+     *   sorted, frozen.
+     */
     ListBillboards()
     {
         return this.#Select(path => path.startsWith("res:/video/billboards/"));
     }
 
-    /** Describes one indexed resource path and its immediate children. */
+    /**
+     * Describes one indexed resource path and its immediate children.
+     *
+     * A file describes itself; a directory lists its direct children, a
+     * directory child winning over a file of the same name.
+     *
+     * @param {string} [value=""] `res:/` path; empty, `/` or `res:/` means the
+     *   root.
+     * @returns {{name: string, path: string, type: string, children?: ReadonlyArray<{name: string, path: string, type: string}>}}
+     *   The frozen entry: `type` is `file` or `directory`, and a directory
+     *   carries its children sorted by name.
+     * @throws {TypeError} When the path is not under `res:/`.
+     * @throws {Error} When nothing is indexed at or below the path (status
+     *   404).
+     */
     DescribeResourcePath(value = "")
     {
         const path = NormalizeResourcePath(value);
@@ -135,13 +171,23 @@ export class CjsToolIndexAnswerCatalog
         });
     }
 
-    /** Lists indexed nebula declarations that reference cube environments. */
+    /**
+     * Lists indexed nebula declarations that reference cube environments.
+     *
+     * @returns {ReadonlyArray<string>} `.black` paths containing `_cube`,
+     *   sorted, frozen.
+     */
     ListNebulas()
     {
         return this.#Select(path => path.includes("_cube") && path.endsWith(".black"));
     }
 
-    /** Lists indexed base, blur, and reflection cubes used by nebula declarations. */
+    /**
+     * Lists indexed base, blur, and reflection cubes used by nebula declarations.
+     *
+     * @returns {ReadonlyArray<string>} Paths ending `_cube`, `_cube_blur` or
+     *   `_cube_refl` with a `.dds` or `.png` extension, sorted, frozen.
+     */
     ListCubes()
     {
         return this.#Select(path => /_cube(?:_blur|_refl)?[.](?:dds|png)$/u.test(path));
@@ -216,7 +262,21 @@ export class CjsToolIndexAnswerCatalog
         return result;
     }
 
-    /** Resolves caller-supplied SOF paths against one selected insert. */
+    /**
+     * Resolves caller-supplied SOF paths against one selected insert.
+     *
+     * Each path becomes its inserted variant when that file exists in the
+     * build, and stays as it is otherwise; the insert `none` keeps every path.
+     *
+     * @param {string} hull SOF hull name; validated, not used to select.
+     * @param {string} insert Resource path insert name.
+     * @param {Array<string>} paths Res paths to resolve; at most 4096.
+     * @returns {ReadonlyArray<string>} The normalized resolved paths, in input
+     *   order, frozen.
+     * @throws {TypeError} When the hull or insert is not one safe path segment,
+     *   `paths` is not an array or is too long, or a path is not a non-empty
+     *   string.
+     */
     ResolveHullResPathInserts(hull, insert, paths)
     {
         normalizeName(hull, "SOF hull");
@@ -266,7 +326,13 @@ export class CjsToolIndexAnswerCatalog
         }));
     }
 
-    /** Returns an immutable subset of catalog paths accepted by a predicate. */
+    /**
+     * Returns an immutable subset of catalog paths accepted by a predicate.
+     *
+     * @param {function(string): boolean} predicate Test for one normalized
+     *   path.
+     * @returns {ReadonlyArray<string>} The accepted paths, sorted, frozen.
+     */
     #Select(predicate)
     {
         return Object.freeze(this.#paths.filter(predicate));

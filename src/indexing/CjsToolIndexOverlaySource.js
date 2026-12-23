@@ -7,6 +7,9 @@ import { CjsToolIndexOverlay } from "./CjsToolIndexOverlayStore.js";
 import * as utils from "../utils.js";
 import crypto from "node:crypto";
 
+/** @typedef {import("./CjsToolIndexGraph.js").CjsToolIndexResolution} CjsToolIndexResolution */
+/** @typedef {import("./CjsToolIndexSource.js").CjsToolIndexFetchResult} CjsToolIndexFetchResult */
+
 /** The build's resource index, which a client loads to learn what exists. */
 const ResourceIndexPath = "app:/resfileindex.txt";
 
@@ -24,6 +27,17 @@ export class CjsToolIndexOverlaySource
     /**
      * Creates a exact-build index index overlay source from caller-supplied
      * configuration.
+     *
+     * `availableIndexes` lists the official indexes, then the overlays.
+     *
+     * @param {object} options Source parts.
+     * @param {CjsToolIndexSource} options.source The official index source.
+     * @param {Array<CjsToolIndexOverlay>} options.overlays Opened overlays, in
+     *   precedence order: a later overlay wins over an earlier one of the same
+     *   mode.
+     * @throws {TypeError} When `source` or an overlay has the wrong type.
+     * @throws {Error} When an overlay's name repeats or matches an official
+     *   index.
      */
     constructor({ source, overlays })
     {
@@ -77,7 +91,21 @@ export class CjsToolIndexOverlaySource
         Object.freeze(this);
     }
 
-    /** Resolves override overlays, the official graph, then fallback overlays. */
+    /**
+     * Resolves override overlays, the official graph, then fallback overlays.
+     *
+     * Non-`res:` paths go to the official source. Naming an overlay or an
+     * official index resolves in that one only.
+     *
+     * @param {string} logicalPath Logical path, with or without a root.
+     * @param {object} [options={}] Lookup options.
+     * @param {string} [options.root="res"] Root for a path without one.
+     * @param {string} [options.indexName] Overlay or official index to resolve
+     *   in; `all` or absent composes every one.
+     * @returns {CjsToolIndexResolution} The winning resolution.
+     * @throws {Error} When the path or index name is invalid, or nothing
+     *   declares the path (code `CJS_RESOURCE_NOT_FOUND`, status 404).
+     */
     Resolve(logicalPath, options = {})
     {
         const normalizedPath = normalizeLogicalPath(logicalPath, options.root ?? "res");
@@ -140,7 +168,24 @@ export class CjsToolIndexOverlaySource
         throw sourceError;
     }
 
-    /** Matches the composed resource view without duplicating shadowed paths. */
+    /**
+     * Matches the composed resource view without duplicating shadowed paths.
+     *
+     * An override match hides the official and fallback matches of the same
+     * path, and an official match hides a fallback one. `app` and other roots
+     * go to the official source.
+     *
+     * @param {string} pattern Path pattern.
+     * @param {object} [options={}] Match options.
+     * @param {string} [options.root="res"] `res`, `app` or `all`.
+     * @param {string} [options.type="wildcard"] Pattern type.
+     * @param {string} [options.flags] Regular-expression flags.
+     * @param {string} [options.indexName] Overlay or official index to match
+     *   in; `all` or absent composes every one.
+     * @returns {ReadonlyArray<CjsToolIndexResolution>} Matches sorted by
+     *   logical path, frozen.
+     * @throws {Error} When the pattern, root or index name is invalid.
+     */
     Match(pattern, options = {})
     {
         const root = String(options.root ?? "res").trim().toLowerCase();
@@ -196,6 +241,19 @@ export class CjsToolIndexOverlaySource
      * form. A client discovers what exists from that file (BePaths over a
      * RemoteFileCache), so an overlay missing from it cannot be found at all.
      * Naming an index (`indexName`) still returns the official file unchanged.
+     *
+     * @param {string} logicalPath Logical path, with or without a root.
+     * @param {object} [options={}] Lookup and fetch options.
+     * @param {string} [options.root] Root for a path without one.
+     * @param {string} [options.indexName] Overlay or official index to resolve
+     *   in.
+     * @param {boolean} [options.refresh] Downloads an official payload even
+     *   when cached.
+     * @param {object} [options.fetchOptions] Fetch request options.
+     * @returns {Promise<CjsToolIndexFetchResult>} The payload; a persistent
+     *   overlay payload also carries `persistentPath`.
+     * @throws {Error} When the path is not declared or the payload cannot be
+     *   read or downloaded.
      */
     async Fetch(logicalPath, options = {})
     {
@@ -209,13 +267,32 @@ export class CjsToolIndexOverlaySource
         return this.#FetchResolution(resolution, options);
     }
 
-    /** Reads one composed resource as an ArrayBuffer. */
+    /**
+     * Reads one composed resource as an ArrayBuffer.
+     *
+     * @param {string} logicalPath Logical path, with or without a root.
+     * @param {object} [options={}] Lookup and fetch options, as `Fetch` takes
+     *   them.
+     * @returns {Promise<ArrayBuffer>} The payload bytes.
+     * @throws {Error} When the fetch fails.
+     */
     async Read(logicalPath, options = {})
     {
         return (await this.Fetch(logicalPath, options)).bytes;
     }
 
-    /** Fetches every composed wildcard or regular-expression match. */
+    /**
+     * Fetches every composed wildcard or regular-expression match.
+     *
+     * @param {string} pattern Path pattern.
+     * @param {object} [options={}] Match options, as `Match` takes them, plus
+     *   fetch options, as `Fetch` takes them.
+     * @param {number} [options.concurrency=4] Parallel fetches, 1 to 64.
+     * @returns {Promise<ReadonlyArray<CjsToolIndexFetchResult>>} One payload per
+     *   match, in match order.
+     * @throws {Error} When the concurrency is invalid, a path matches twice, or
+     *   a fetch fails.
+     */
     async FetchMatching(pattern, options = {})
     {
         const matches = this.Match(pattern, options);
@@ -258,6 +335,16 @@ export class CjsToolIndexOverlaySource
     /**
      * Acquires resolution metadata through the configured exact-build index
      * source.
+     *
+     * An official resolution is fetched by the official source; a remote
+     * overlay's is downloaded and checked by it; a generated-cache overlay's is
+     * read from the shared cache; a persistent overlay's is read from disk.
+     *
+     * @param {CjsToolIndexResolution} resolution Resolution to fetch.
+     * @param {object} options Fetch options, as `Fetch` takes them.
+     * @returns {Promise<CjsToolIndexFetchResult>} The payload; a persistent
+     *   overlay payload also carries `persistentPath`.
+     * @throws {Error} When the payload cannot be read or downloaded.
      */
     async #FetchResolution(resolution, options)
     {
@@ -301,6 +388,11 @@ export class CjsToolIndexOverlaySource
      * which already applies override overlays, the official groups and
      * fallback overlays in resolution order. It has no content address and is
      * not the official file, so its checksum is of its own bytes.
+     *
+     * Built once and kept, since this view never changes.
+     *
+     * @returns {CjsToolIndexFetchResult} The frozen composed index, with a
+     *   `composed-index` resolution and `persistentPath` null.
      */
     #FetchComposedIndex()
     {
@@ -333,7 +425,14 @@ export class CjsToolIndexOverlaySource
         return this.#composedIndex;
     }
 
-    /** Selects the overlay result from available exact-build index evidence. */
+    /**
+     * Selects the overlay result from available exact-build index evidence.
+     *
+     * @param {string} logicalPath Normalized logical path.
+     * @param {string} mode `override` or `fallback`.
+     * @returns {CjsToolIndexResolution|null} The last overlay of that mode
+     *   that declares the path, or null.
+     */
     #ResolveOverlay(logicalPath, mode)
     {
         // Later overlays clobber earlier records of the same logical path:
@@ -349,6 +448,13 @@ export class CjsToolIndexOverlaySource
     /**
      * Coordinates exact-build index match overlays behavior against current
      * immutable source evidence.
+     *
+     * @param {string} pattern Path pattern.
+     * @param {string} mode `override` or `fallback`.
+     * @param {object} options Matcher options: `type` and `flags`.
+     * @returns {Array<CjsToolIndexResolution>} One resolution per matched
+     *   path; a later overlay replaces an earlier one's.
+     * @throws {Error} When the pattern or type is invalid.
      */
     #MatchOverlays(pattern, mode, options)
     {

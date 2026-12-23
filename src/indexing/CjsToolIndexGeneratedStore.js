@@ -25,7 +25,14 @@ export class CjsToolIndexGeneratedStore
 
     #cache = null;
 
-    /** Creates an exact-build generated-index store over the shared cache. */
+    /**
+     * Creates an exact-build generated-index store over the shared cache.
+     *
+     * @param {object} [options={}] Store options.
+     * @param {CjsToolIndexCache} options.cache Shared index cache holding the
+     *   indexes, the manifest and the payloads.
+     * @throws {TypeError} When `cache` is not a `CjsToolIndexCache`.
+     */
     constructor({ cache } = {})
     {
         if (!(cache instanceof CjsToolIndexCache))
@@ -40,7 +47,31 @@ export class CjsToolIndexGeneratedStore
         Object.freeze(this);
     }
 
-    /** Installs or replaces one exact-build generated index group. */
+    /**
+     * Installs or replaces one exact-build generated index group.
+     *
+     * Every payload must already be in the shared ResFiles store. The group's
+     * index is written as `resfileindex_<name>.txt` in the build's cache, and
+     * the build's `resource-indexes` manifest records it with the index's
+     * SHA-256.
+     *
+     * @param {object} [options={}] Group to install.
+     * @param {string} options.target Target id.
+     * @param {string} options.game Game name.
+     * @param {string} options.provider Provider id.
+     * @param {string|number} options.build Exact build.
+     * @param {string} options.name Group name.
+     * @param {Array<CjsToolIndexEntry|object>} options.entries Content-addressed
+     *   `res:/` entries with a checksum and one exact byte length.
+     * @param {object|null} [options.provenance=null] Record of what produced
+     *   the group.
+     * @returns {Promise<{target: string, game: string, provider: string, build: string, name: string, mode: string, storageKind: string, indexFile: string, indexSha256: string, rowCount: number, byteLength: number, provenance: (object|null)}>}
+     *   The frozen group descriptor with its build identity.
+     * @throws {TypeError} When an identity field is invalid or there are no
+     *   entries.
+     * @throws {Error} When an entry is not `res:/`, repeats a path, is not
+     *   content-addressed, has no exact size, or its payload is not stored.
+     */
     async Install(options = {})
     {
         const target = normalizeTargetId(options.target);
@@ -134,7 +165,27 @@ export class CjsToolIndexGeneratedStore
         });
     }
 
-    /** Opens every installed generated group for one exact target build. */
+    /**
+     * Opens every installed generated group for one exact target build.
+     *
+     * Each group's index is read from the cache and checked against the
+     * manifest's SHA-256 and row count, then opened as a `generated-cache`
+     * fallback overlay.
+     *
+     * @param {string} targetValue Target id.
+     * @param {string|number} buildValue Exact build.
+     * @param {object} [expected={}] Identity and recorded build identity.
+     * @param {string} expected.game Game name the manifest must name.
+     * @param {string} expected.provider Provider id the manifest must name.
+     * @param {string} [expected.buildRef] Build reference recorded on each
+     *   overlay; defaults to the build.
+     * @param {string|null} [expected.client] Client recorded on each overlay.
+     * @returns {Promise<ReadonlyArray<CjsToolIndexOverlay>>} One overlay per
+     *   group; empty when the build has no manifest.
+     * @throws {TypeError} When an identity field is invalid.
+     * @throws {Error} When the manifest is invalid or does not match, or an
+     *   index is absent, fails its checksum, or has the wrong row count.
+     */
     async OpenTarget(targetValue, buildValue, expected = {})
     {
         const target = normalizeTargetId(targetValue);
@@ -224,7 +275,20 @@ export class CjsToolIndexGeneratedStore
         return Object.freeze(groups);
     }
 
-    /** Reads and validates the generated-index commit manifest when present. */
+    /**
+     * Reads and validates the generated-index commit manifest when present.
+     *
+     * @param {object} identity Normalized build identity.
+     * @param {string} identity.target Target id.
+     * @param {string} identity.game Game name.
+     * @param {string} identity.provider Provider id.
+     * @param {string} identity.build Exact build.
+     * @returns {Promise<object|null>} The manifest, or null when the build has
+     *   none.
+     * @throws {SyntaxError} When the manifest is not valid JSON.
+     * @throws {Error} When the manifest is unsupported, names another identity,
+     *   or holds an invalid group descriptor.
+     */
     async #ReadManifest(identity)
     {
         const manifestPath = this.#cache.cache.GetCustomPath({

@@ -11,6 +11,14 @@ export class CjsToolIndexTargetProfileRegistry
 
     /**
      * Creates an immutable registry from target-profile-shaped values.
+     *
+     * The first profile's target becomes `defaultTarget`.
+     *
+     * @param {Iterable<CjsToolIndexTargetProfile|object>} [profiles=DefaultIndexProfileData]
+     *   Profiles, or the data `CjsToolIndexTargetProfile` takes, in
+     *   registration order.
+     * @throws {TypeError} When a profile is invalid, two share a target, or
+     *   none is given.
      */
     constructor(profiles = DefaultIndexProfileData)
     {
@@ -39,6 +47,12 @@ export class CjsToolIndexTargetProfileRegistry
 
     /**
      * Gets an acquisition profile by its unique target identity.
+     *
+     * @param {string} [target=this.defaultTarget] Target id; matched
+     *   case-insensitively.
+     * @returns {CjsToolIndexTargetProfile} The registered profile.
+     * @throws {TypeError} When the target id is invalid.
+     * @throws {Error} When no profile is registered for the target.
      */
     Get(target = this.defaultTarget)
     {
@@ -55,6 +69,10 @@ export class CjsToolIndexTargetProfileRegistry
 
     /**
      * Checks whether a target acquisition profile is registered.
+     *
+     * @param {string} target Target id; matched case-insensitively.
+     * @returns {boolean} True when a profile is registered for the target.
+     * @throws {TypeError} When the target id is invalid.
      */
     Has(target)
     {
@@ -63,6 +81,9 @@ export class CjsToolIndexTargetProfileRegistry
 
     /**
      * Lists profiles in deterministic registration order.
+     *
+     * @returns {ReadonlyArray<CjsToolIndexTargetProfile>} A frozen array of the
+     *   registered profiles.
      */
     List()
     {

@@ -15,6 +15,18 @@ const BooleanOptions = new Set([
 
 /**
  * Parses `--key:value`, `--key=value`, and `--key value` CLI options.
+ *
+ * Keys are converted from kebab-case to camelCase. A bare `--key` is `true`
+ * when it is a known boolean option or the next value is another option or
+ * absent; otherwise it takes the next value. A later option replaces an
+ * earlier one of the same key. Anything not starting with `--` is collected
+ * in `_`.
+ *
+ * @param {Array<string>} values Command-line arguments, without the node
+ *   executable and script.
+ * @returns {{_: Array<string>} & Record<string, (string|boolean|Array<string>)>}
+ *   Positional arguments in `_`, and each option by camelCase key.
+ * @throws {Error} When an option has an empty key, such as `--=value`.
  */
 export function parseArguments(values)
 {

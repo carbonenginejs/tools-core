@@ -3,6 +3,28 @@ import { CjsToolBoundedFetch } from "../internal/CjsToolBoundedFetch.js";
 import * as utils from "../utils.js";
 import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
+/** @typedef {import("./CjsToolIndexTargetProfile.js").CjsToolIndexTargetClient} CjsToolIndexTargetClient */
+
+/**
+ * One build reference resolved to an exact build, as
+ * `CjsToolIndexBuildResolver.Resolve` returns it (deep-frozen).
+ *
+ * @typedef {object} CjsToolIndexBuildReference
+ * @property {string} target Target id.
+ * @property {string} game Game name.
+ * @property {string} provider Provider id.
+ * @property {string} buildRef The normalized reference that was resolved.
+ * @property {string} build Exact decimal build.
+ * @property {string|null} client Client id, or null for an exact build with
+ *   no client.
+ * @property {string|null} metadataToken The client's metadata token, or null.
+ * @property {string|null} metadataUrl The metadata document's URL, or null
+ *   when no metadata was read.
+ * @property {object|null} metadata The metadata document, or null.
+ * @property {"exact"|"latest-remote-metadata"|"remote-metadata"} source How
+ *   the build was found.
+ */
+
 /**
  * Resolves an exact build or target client to one exact remote build.
  */
@@ -21,6 +43,18 @@ export class CjsToolIndexBuildResolver
 
     /**
      * Creates a resolver with an injectable Fetch-compatible function.
+     *
+     * @param {object} [options={}] Resolver options.
+     * @param {typeof fetch} [options.fetch=fetchWithUserAgent] Fetch-compatible
+     *   function for metadata requests.
+     * @param {function(): number} [options.now=Date.now] Clock, in
+     *   milliseconds, for the `latest` cache.
+     * @param {number} [options.requestTimeoutMs=15000] Metadata request
+     *   timeout.
+     * @param {number} [options.maxMetadataBytes=65536] Largest metadata
+     *   response accepted.
+     * @throws {TypeError} When `fetch` or `now` is not a function, or a limit
+     *   is not a positive safe integer.
      */
     constructor({
         fetch = fetchWithUserAgent,
@@ -52,6 +86,25 @@ export class CjsToolIndexBuildResolver
 
     /**
      * Resolves an exact build, latest build, or target client to one exact build.
+     *
+     * An exact build resolves without a request. `latest` reads every client's
+     * metadata (or only the named client's) and is cached per target and
+     * client: for the `eve` target as long as the EVE build schedule allows,
+     * for five minutes otherwise. Any other reference names a client whose
+     * metadata gives the build.
+     *
+     * @param {CjsToolIndexTargetProfile|object} profileValue Target profile, or
+     *   the data it is built from.
+     * @param {string|number} [buildValue] Build reference; defaults to the
+     *   profile's `defaultBuildRef`.
+     * @param {string|number|null} [clientValue=null] Client to resolve
+     *   `latest` or an exact build against.
+     * @returns {Promise<CjsToolIndexBuildReference>} The exact build and how it
+     *   was found.
+     * @throws {TypeError} When a reference is malformed.
+     * @throws {Error} When a client is unknown, a client is combined with a
+     *   friendly build reference, the target has no clients for `latest`, or
+     *   the metadata request or document fails.
      */
     async Resolve(profileValue, buildValue, clientValue = null)
     {
@@ -104,7 +157,22 @@ export class CjsToolIndexBuildResolver
         return this.#ResolveClient(profile, client, buildRef);
     }
 
-    /** Selects the cached result from available exact-build index evidence. */
+    /**
+     * Selects the cached result from available exact-build index evidence.
+     *
+     * Returns the cached promise for the target and client while it has not
+     * expired; otherwise starts the resolver and caches its promise. A
+     * rejected promise is dropped from the cache.
+     *
+     * @param {CjsToolIndexTargetProfile} profile Target profile.
+     * @param {string|null} clientRef Normalized client reference, or null for
+     *   any client.
+     * @param {function(): Promise<CjsToolIndexBuildReference>} resolver Starts a
+     *   fresh resolution.
+     * @returns {Promise<CjsToolIndexBuildReference>} The cached or new
+     *   resolution.
+     * @throws {TypeError} When the clock returns a non-finite time.
+     */
     #ResolveCached(profile, clientRef, resolver)
     {
         const now = Number(this.#now());
@@ -142,6 +210,12 @@ export class CjsToolIndexBuildResolver
 
     /**
      * Resolves the highest numeric build exposed by any target client.
+     *
+     * @param {CjsToolIndexTargetProfile} profile Target profile.
+     * @param {string} buildRef The normalized reference, `latest`.
+     * @returns {Promise<CjsToolIndexBuildReference>} The highest build, with
+     *   the client that reported it.
+     * @throws {Error} When the target has no clients or a metadata read fails.
      */
     async #ResolveLatest(profile, buildRef)
     {
@@ -175,6 +249,12 @@ export class CjsToolIndexBuildResolver
 
     /**
      * Resolves one named target client to its exact remote build.
+     *
+     * @param {CjsToolIndexTargetProfile} profile Target profile.
+     * @param {CjsToolIndexTargetClient} client Client whose metadata to read.
+     * @param {string} buildRef The normalized reference that was requested.
+     * @returns {Promise<CjsToolIndexBuildReference>} The client's build.
+     * @throws {Error} When the metadata read fails or holds no numeric build.
      */
     async #ResolveClient(profile, client, buildRef)
     {
@@ -196,6 +276,16 @@ export class CjsToolIndexBuildResolver
 
     /**
      * Reads and validates the metadata document for one target client.
+     *
+     * The document is `eveclient_<metadataToken>.json` under the profile's
+     * metadata base URL; its `build` (or `buildNumber`) must be numeric.
+     *
+     * @param {CjsToolIndexTargetProfile} profile Target profile.
+     * @param {CjsToolIndexTargetClient} client Client whose metadata to read.
+     * @returns {Promise<{build: string, client: CjsToolIndexTargetClient, metadataUrl: string, metadata: object}>}
+     *   The exact build, the client, and the document with its URL.
+     * @throws {Error} When the request fails, the response is not OK, too
+     *   large or not JSON, or the document holds no numeric build.
      */
     async #ReadClientMetadata(profile, client)
     {

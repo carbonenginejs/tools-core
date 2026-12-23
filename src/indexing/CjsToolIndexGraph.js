@@ -3,6 +3,45 @@ import { CjsToolIndexTargetProfile } from "./CjsToolIndexTargetProfile.js";
 import { createPathMatcher } from "./pathMatcher.js";
 import * as utils from "../utils.js";
 
+/** @typedef {import("./CjsToolIndexBuildResolver.js").CjsToolIndexBuildReference} CjsToolIndexBuildReference */
+/** @typedef {import("./CjsToolIndexEntry.js").CjsToolIndexEntry} CjsToolIndexEntry */
+/** @typedef {import("./CjsToolIndexGroup.js").CjsToolIndexGroup} CjsToolIndexGroup */
+
+/**
+ * One logical path resolved to the record that wins for it, with the build
+ * identity and the index provenance, as `CjsToolIndexGraph.Resolve` and
+ * `Match` return it (deep-frozen). An overlay's resolution has the same shape
+ * plus `overlay`, `overlayMode` and `storageKind`.
+ *
+ * @typedef {object} CjsToolIndexResolution
+ * @property {string} target Target id.
+ * @property {string} game Game name.
+ * @property {string} provider Provider id.
+ * @property {string} buildRef The build reference that was resolved.
+ * @property {string} build Exact build.
+ * @property {string|null} client Client id, or null.
+ * @property {string} logicalPath Normalized `<root>:/<path>`.
+ * @property {string} root Logical root, `app` or `res`.
+ * @property {string} relativePath Path after the root.
+ * @property {string} sourceUrl Payload URL.
+ * @property {string} artifactKind `hash-safe`; `local-exact` for a
+ *   logical-path overlay.
+ * @property {CjsToolIndexEntry} record The winning index record.
+ * @property {string} indexKind Kind of the owning index group.
+ * @property {string} indexName Name of the owning index group.
+ * @property {Array<string>} indexNames Every group that declares the same
+ *   record, owner first.
+ * @property {string} indexUrl Source URL of the owning group.
+ * @property {Array<string>} indexUrls Source URLs of `indexNames`.
+ * @property {Array<string|null>} indexLogicalPaths App-index paths that
+ *   declared `indexNames`, or null.
+ * @property {string} [overlay] Overlay name; overlay resolutions only.
+ * @property {string} [overlayMode] `fallback` or `override`; overlay
+ *   resolutions only.
+ * @property {string} [storageKind] Where the overlay keeps its payloads;
+ *   overlay resolutions only.
+ */
+
 /**
  * Complete immutable app/res index graph for one target and exact build.
  */
@@ -13,6 +52,19 @@ export class CjsToolIndexGraph
 
     /**
      * Creates a complete build index without merging its component groups.
+     *
+     * `indexes` holds the main resource index as `main`, when present, plus
+     * every extension by name.
+     *
+     * @param {object} options Graph parts.
+     * @param {CjsToolIndexTargetProfile|object} options.profile Target profile.
+     * @param {CjsToolIndexBuildReference} options.buildReference The resolved
+     *   build.
+     * @param {CjsToolIndexGroup} options.appIndex The app index group.
+     * @param {CjsToolIndexGroup|null} [options.mainResIndex=null] The main
+     *   resource index group.
+     * @param {Record<string, CjsToolIndexGroup>} [options.extensions={}]
+     *   Extension resource index groups by name.
      */
     constructor({ profile, buildReference, appIndex, mainResIndex = null, extensions = {} })
     {
@@ -44,6 +96,10 @@ export class CjsToolIndexGraph
 
     /**
      * Gets one independently retained app-declared resource index.
+     *
+     * @param {string} [name="main"] Index name; matched case-insensitively.
+     * @returns {CjsToolIndexGroup} The index group.
+     * @throws {Error} When the name is invalid or no such index exists.
      */
     GetIndex(name = "main")
     {
@@ -60,6 +116,20 @@ export class CjsToolIndexGraph
 
     /**
      * Resolves one exact logical path across the complete index graph.
+     *
+     * An `app:` path is looked up in the app index. A `res:` path is looked up
+     * in every resource index (or the one named); the last declaring index
+     * owns the record.
+     *
+     * @param {string} logicalPath Logical path, with or without a root.
+     * @param {object} [options={}] Lookup options.
+     * @param {string} [options.root="res"] Root for a path without one.
+     * @param {string} [options.indexName] Resource index to search; `all` or
+     *   absent searches every one.
+     * @returns {CjsToolIndexResolution} The resolution.
+     * @throws {Error} When the path is invalid, its root is not `app` or `res`,
+     *   the named index does not exist, or no index declares the path (code
+     *   `CJS_RESOURCE_NOT_FOUND`, status 404).
      */
     Resolve(logicalPath, options = {})
     {
@@ -100,8 +170,8 @@ export class CjsToolIndexGraph
      * record also names the index that declares it, so a fetch by path reads that index's record, not a later
      * index's record of the same path.
      *
-     * @param {String} location A content address, `<shard>/<path-fnv1>_<content-md5>[.<backend>]`, lower case.
-     * @returns {{logicalPath: String, indexName: (String|undefined)}|null} Its logical path and declaring index.
+     * @param {string} location A content address, `<shard>/<path-fnv1>_<content-md5>[.<backend>]`, lower case.
+     * @returns {{logicalPath: string, indexName: (string|undefined)}|null} Its logical path and declaring index.
      */
     FindByLocation(location)
     {
@@ -124,6 +194,19 @@ export class CjsToolIndexGraph
     /**
      * Matches logical paths across the composed view: a later index clobbers
      * earlier records of the same logical path, so each path yields one record.
+     *
+     * @param {string} pattern Path pattern, read as `options.type` says.
+     * @param {object} [options={}] Match options.
+     * @param {string} [options.root="res"] `res`, `app` or `all`.
+     * @param {string} [options.type="wildcard"] `wildcard`, `glob`, `exact` or
+     *   `regex`, as `createPathMatcher` takes it.
+     * @param {string} [options.flags] Regular-expression flags for `regex`.
+     * @param {string} [options.indexName] Resource index to search; `all` or
+     *   absent searches every one.
+     * @returns {ReadonlyArray<CjsToolIndexResolution>} Matches sorted by
+     *   logical path, frozen.
+     * @throws {Error} When the root is unsupported, the pattern is invalid, or
+     *   the named index does not exist.
      */
     Match(pattern, options = {})
     {
@@ -168,6 +251,16 @@ export class CjsToolIndexGraph
     /**
      * Coordinates exact-build index find resource matches behavior against
      * current immutable source evidence.
+     *
+     * Collects every matching record by logical path across the searched
+     * indexes, then keeps one resolution per path: the last declaring index
+     * owns it.
+     *
+     * @param {function(string): boolean} matcher Logical-path predicate.
+     * @param {string|null} [indexName] Resource index to search; `all`, null
+     *   or absent searches every one.
+     * @returns {Array<CjsToolIndexResolution>} One resolution per matched path.
+     * @throws {Error} When the named index does not exist.
      */
     #FindResourceMatches(matcher, indexName)
     {
@@ -208,6 +301,13 @@ export class CjsToolIndexGraph
     /**
      * Coordinates exact-build index find exact resource matches behavior against
      * current immutable source evidence.
+     *
+     * @param {string} logicalPath Normalized `res:` logical path.
+     * @param {string|null} [indexName] Resource index to search; `all`, null
+     *   or absent searches every one.
+     * @returns {Array<CjsToolIndexResolution>} The one winning resolution, or
+     *   an empty array when no index declares the path.
+     * @throws {Error} When the named index does not exist.
      */
     #FindExactResourceMatches(logicalPath, indexName)
     {
@@ -239,6 +339,14 @@ export class CjsToolIndexGraph
     /**
      * Coordinates exact-build index create resolution behavior against current
      * immutable source evidence.
+     *
+     * The payload URL joins the profile's app or resource base URL with the
+     * record's location.
+     *
+     * @param {CjsToolIndexEntry} resource The winning record.
+     * @param {Array<CjsToolIndexGroup>} groups Groups that declare it, owner
+     *   first.
+     * @returns {CjsToolIndexResolution} The deep-frozen resolution.
      */
     #CreateResolution(resource, groups)
     {

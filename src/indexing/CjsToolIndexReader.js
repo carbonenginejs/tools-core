@@ -9,6 +9,11 @@ import { CjsToolIndexGraph } from "./CjsToolIndexGraph.js";
 import * as utils from "../utils.js";
 import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
+/** @typedef {import("./CjsToolIndexBuildResolver.js").CjsToolIndexBuildReference} CjsToolIndexBuildReference */
+/** @typedef {import("./CjsToolIndexEntry.js").CjsToolIndexEntry} CjsToolIndexEntry */
+/** @typedef {import("./CjsToolIndexGroup.js").CjsToolIndexGroup} CjsToolIndexGroup */
+/** @typedef {import("./CjsToolIndexTargetProfile.js").CjsToolIndexTargetProfile} CjsToolIndexTargetProfile */
+
 /**
  * Reads the complete immutable app/res index graph for one target/build.
  */
@@ -29,6 +34,21 @@ export class CjsToolIndexReader
 
     /**
      * Creates a complete remote index reader with optional local caching.
+     *
+     * @param {object} [options={}] Reader options.
+     * @param {CjsToolIndexTargetProfileRegistry} [options.profiles=new CjsToolIndexTargetProfileRegistry()]
+     *   Target profiles.
+     * @param {typeof fetch} [options.fetch=fetchWithUserAgent] Fetch-compatible
+     *   function for metadata and index requests.
+     * @param {CjsToolIndexCache|null} [options.cache=null] Index cache; null
+     *   reads every index from the network.
+     * @param {number} [options.requestTimeoutMs=30000] Request timeout.
+     * @param {number} [options.maxMetadataBytes=65536] Largest build metadata
+     *   response accepted.
+     * @param {number} [options.maxIndexBytes=67108864] Largest index file
+     *   accepted.
+     * @throws {TypeError} When `profiles`, `fetch` or `cache` has the wrong
+     *   type, or a limit is not a positive safe integer.
      */
     constructor({
         profiles = new CjsToolIndexTargetProfileRegistry(),
@@ -73,6 +93,19 @@ export class CjsToolIndexReader
 
     /**
      * Resolves a friendly or exact build without opening its file indexes.
+     *
+     * @param {object} [options={}] Build selection.
+     * @param {string} [options.target] Target id; defaults to the registry's
+     *   default target.
+     * @param {string} [options.game] Expected game; checked, never selects.
+     * @param {string} [options.provider] Expected provider; checked, never
+     *   selects.
+     * @param {string|number} [options.build] Build reference; defaults to the
+     *   profile's `defaultBuildRef`.
+     * @param {string|number} [options.client] Client to resolve against.
+     * @returns {Promise<CjsToolIndexBuildReference>} The exact build.
+     * @throws {Error} When the target is unknown, the game or provider does not
+     *   match it, or the build cannot be resolved.
      */
     async ResolveBuild({ target, game, provider, build, client } = {})
     {
@@ -87,6 +120,22 @@ export class CjsToolIndexReader
 
     /**
      * Reads the app index, main res index, and every declared app extension.
+     *
+     * The app index is `eveonline_<build>.txt`; every `resfileindex*.txt` it
+     * declares is then read from the app payload store. Each index is read
+     * from the cache when present, otherwise downloaded, checked against its
+     * declaration and cached.
+     *
+     * @param {object} [options={}] Build selection, as `ResolveBuild` takes it.
+     * @param {string} [options.target] Target id.
+     * @param {string} [options.game] Expected game.
+     * @param {string} [options.provider] Expected provider.
+     * @param {string|number} [options.build] Build reference.
+     * @param {string|number} [options.client] Client to resolve against.
+     * @returns {Promise<CjsToolIndexGraph>} The complete index graph.
+     * @throws {Error} When the build cannot be resolved, a request fails or
+     *   returns too much, an index fails its size or md5 check, or an index
+     *   name is invalid or declared twice.
      */
     async Read({ target, game, provider, build, client } = {})
     {
@@ -137,7 +186,28 @@ export class CjsToolIndexReader
         });
     }
 
-    /** Reads group data through the active exact-build index boundary. */
+    /**
+     * Reads group data through the active exact-build index boundary.
+     *
+     * A cached copy that fails to parse is replaced from the network.
+     *
+     * @param {object} options Group to read; the rest is passed to
+     *   `parseIndexGroup`.
+     * @param {string} options.target Target id.
+     * @param {string} options.build Exact build.
+     * @param {string} options.cacheFileName File name in the build's cache.
+     * @param {string} options.sourceUrl Index URL.
+     * @param {string} options.kind Group kind.
+     * @param {string} options.name Group name.
+     * @param {string} options.root Logical root of the group's paths.
+     * @param {CjsToolIndexEntry} [options.declaration] App-index entry that
+     *   declared the group.
+     * @param {CjsToolIndexEntry} [options.expectedResource] Record the
+     *   downloaded bytes are checked against.
+     * @returns {Promise<CjsToolIndexGroup>} The parsed group.
+     * @throws {Error} When the request fails, the response is not OK or too
+     *   large, or the bytes fail their check.
+     */
     async #ReadGroup(options)
     {
         const cached = await this.#cache?.ReadIndex(
@@ -208,7 +278,23 @@ export class CjsToolIndexReader
         return group;
     }
 
-    /** Selects the profile result from available exact-build index evidence. */
+    /**
+     * Selects the profile result from available exact-build index evidence.
+     *
+     * Only the target selects; a given game or provider must match the
+     * profile's.
+     *
+     * @param {object} options Profile selection.
+     * @param {string} [options.target] Target id; defaults to the registry's
+     *   default target.
+     * @param {string|null} [options.game] Expected game, compared
+     *   case-insensitively.
+     * @param {string|null} [options.provider] Expected provider, compared
+     *   case-insensitively.
+     * @returns {CjsToolIndexTargetProfile} The profile.
+     * @throws {Error} When the target is unknown or the game or provider does
+     *   not match.
+     */
     #ResolveProfile({ target, game, provider })
     {
         const profile = this.#profiles.Get(target);
@@ -228,7 +314,15 @@ export class CjsToolIndexReader
         return profile;
     }
 
-    /** Applies both the configured ceiling and an exact declared byte length. */
+    /**
+     * Applies both the configured ceiling and an exact declared byte length.
+     *
+     * @param {CjsToolIndexEntry|object|null|undefined} resource Record whose
+     *   `uncompressedSize` declares the expected length, if any.
+     * @param {number} maximum Configured ceiling.
+     * @returns {number} The smaller of the ceiling and the declared length
+     *   (at least 1), or the ceiling when no valid length is declared.
+     */
     static responseLimit(resource, maximum)
     {
         const source = resource?.uncompressedSize;

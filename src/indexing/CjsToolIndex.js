@@ -15,6 +15,9 @@ import { resolveDataRoot } from "../cache/resolveDataRoot.js";
 import * as utils from "../utils.js";
 import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
+/** @typedef {import("./CjsToolIndexBuildResolver.js").CjsToolIndexBuildReference} CjsToolIndexBuildReference */
+/** @typedef {import("./CjsToolIndexGraph.js").CjsToolIndexGraph} CjsToolIndexGraph */
+
 /** Facade for complete indexes and cached remote app/res file retrieval. */
 export class CjsToolIndex
 {
@@ -41,7 +44,32 @@ export class CjsToolIndex
     // lazily on a frozen instance.
     #policy = null;
 
-    /** Creates the standalone source service with a local cache by default. */
+    /**
+     * Creates the standalone source service with a local cache by default.
+     *
+     * With a cache, generated index groups are opened from it too.
+     *
+     * @param {object} [options={}] Service options.
+     * @param {CjsToolIndexTargetProfileRegistry} [options.profiles=new CjsToolIndexTargetProfileRegistry()]
+     *   Remote acquisition profiles.
+     * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()]
+     *   Public targets.
+     * @param {typeof fetch} [options.fetch=fetchWithUserAgent] Fetch-compatible
+     *   function for every request.
+     * @param {CjsToolIndexCache|null} [options.cache=new CjsToolIndexCache()]
+     *   Shared cache; null disables caching and generated indexes.
+     * @param {CjsToolIndexOverlayStore|null} [options.overlays=null] Persistent
+     *   overlay store.
+     * @param {number} [options.requestTimeoutMs=30000] Request timeout.
+     * @param {number} [options.maxMetadataBytes=65536] Largest build metadata
+     *   response accepted.
+     * @param {number} [options.maxIndexBytes=67108864] Largest index file
+     *   accepted.
+     * @param {number} [options.maxPayloadBytes=268435456] Largest payload
+     *   accepted.
+     * @throws {TypeError} When an option has the wrong type or a limit is not a
+     *   positive safe integer.
+     */
     constructor({
         profiles = new CjsToolIndexTargetProfileRegistry(),
         targets = new CjsToolTargetRegistry(),
@@ -104,7 +132,23 @@ export class CjsToolIndex
         Object.freeze(this);
     }
 
-    /** Resolves a friendly or exact build without opening its file indexes. */
+    /**
+     * Resolves a friendly or exact build without opening its file indexes.
+     *
+     * @param {object} [options={}] Build selection.
+     * @param {string} options.target Target id; required.
+     * @param {string} [options.game] Expected game; checked, never selects.
+     * @param {string} [options.provider] Expected provider; checked, never
+     *   selects.
+     * @param {string|number} [options.build] Build reference; defaults to the
+     *   profile's `defaultBuildRef`.
+     * @param {string|number} [options.client] Client; defaults to the public
+     *   target's client.
+     * @returns {Promise<CjsToolIndexBuildReference>} The exact build.
+     * @throws {TypeError} When no target is given.
+     * @throws {Error} When the target is unknown, the game or provider does not
+     *   match it, or the build cannot be resolved.
+     */
     async ResolveBuild(options = {})
     {
         const normalized = this.#NormalizeSourceOptions(options);
@@ -115,7 +159,14 @@ export class CjsToolIndex
             : resolution;
     }
 
-    /** Lists public target aliases and their audited library capabilities. */
+    /**
+     * Lists public target aliases and their audited library capabilities.
+     *
+     * Each target also lists its profile's clients with their metadata tokens.
+     *
+     * @returns {Array<object>} One deep-frozen object per registered target:
+     *   the target's own fields plus `clients`, an array of `{ id, token }`.
+     */
     ListTargets()
     {
         return this.#targets.List().map(target =>
@@ -145,29 +196,6 @@ export class CjsToolIndex
     }
 
     /**
-     * Lists a target's clients and the build each is currently on.
-     *
-     * A client name and `latest` exist to answer "which build" — that is all
-     * they are for, and this is the route that asks. Everything downstream
-     * should carry the resolved number instead, because a client name means
-     * something different tomorrow and an SDE labelled with one cannot be
-     * matched to the resources it was built from.
-     *
-     * **Always an array, whatever the count.** Most targets here have exactly
-     * one client — `serenity` and `infinity` — and a
-     * shape that collapses to a bare object for those forces every caller to
-     * handle two shapes, which is how the single-client case ends up untested.
-     *
-     * One client failing to resolve does not fail the request. Each entry
-     * carries its own `error` instead, because a target is often asked about
-     * precisely when one of its clients is unreachable, and an all-or-nothing
-     * answer hides the ones that are fine.
-     *
-     * @param {object} [options] Lookup options.
-     * @param {string} [options.target] Target id; defaults to the registry's.
-     * @returns {Promise<object>} Target, game/provider metadata, and clients.
-     */
-    /**
      * Everything a target is, addressed by the one key that identifies it.
      *
      * `target` is the identity; `provider` says who controls the data, `game`
@@ -176,8 +204,11 @@ export class CjsToolIndex
      * pair that is unique today only because it was made so by hand — nothing
      * in the registry enforces it, while a duplicate target id throws.
      *
-     * @param {String} target
-     * @returns {Promise<Object>} `{ target, provider, game, clients }`
+     * @param {string} target Target id; matched case-insensitively.
+     * @returns {Promise<object>} `{ target, provider, game, clients }`, deep-frozen;
+     *   `clients` as `ListClients` gives them.
+     * @throws {TypeError} When the target is unknown; the error carries `code`
+     *   `CJS_TOOL_TARGET_UNKNOWN`.
      */
     async DescribeTarget(target)
     {
@@ -201,7 +232,34 @@ export class CjsToolIndex
         });
     }
 
-    /** Returns the built-in client profiles available for index acquisition. */
+    /**
+     * Lists a target's clients and the build each is currently on.
+     *
+     * Returns the built-in client profiles available for index acquisition,
+     * each resolved to its `latest` build.
+     *
+     * A client name and `latest` exist to answer "which build" — that is all
+     * they are for, and this is the route that asks. Everything downstream
+     * should carry the resolved number instead, because a client name means
+     * something different tomorrow and an SDE labelled with one cannot be
+     * matched to the resources it was built from.
+     *
+     * **Always an array, whatever the count.** Most targets here have exactly
+     * one client — `serenity` and `infinity` — and a
+     * shape that collapses to a bare object for those forces every caller to
+     * handle two shapes, which is how the single-client case ends up untested.
+     *
+     * One client failing to resolve does not fail the request. Each entry
+     * carries its own `error` instead, because a target is often asked about
+     * precisely when one of its clients is unreachable, and an all-or-nothing
+     * answer hides the ones that are fine.
+     *
+     * @param {object} [options={}] Lookup options.
+     * @param {string} [options.target] Target id; defaults to the registry's.
+     * @returns {Promise<{target: string, game: string, provider: string, clients: Array<{id: string, token: (string|null), build: (string|null), error: (string|null)}>}>}
+     *   Target, game/provider metadata, and clients, deep-frozen.
+     * @throws {Error} When no profile is registered for the target.
+     */
     async ListClients(options = {})
     {
         const profile = this.#profiles.Get(options.target);
@@ -247,6 +305,21 @@ export class CjsToolIndex
      * reason and policy is not consulted: the caller named it, and a pin that
      * overrode an explicit request would make an exact build mean "probably".
      * An alias is a question, and the policy answers it.
+     *
+     * For an alias the upstream build is first recorded in the build
+     * observations, best effort; then the build policy may replace it with a
+     * pinned or held build.
+     *
+     * @param {string} targetValue Public target id.
+     * @param {string|number} [build="latest"] Exact build, `latest`, or a client
+     *   name.
+     * @param {object} [options={}] Resolution options.
+     * @param {string} [options.client] Client; defaults to the target's.
+     * @returns {Promise<CjsToolIndexBuildReference & {reason?: (string|null), observedLatest?: (string|null), policyNote?: string, policySince?: (string|null)}>}
+     *   The resolution; for an alias also why that build was chosen, the build
+     *   upstream reported, and the policy's note and date when it has one.
+     * @throws {Error} When the target is unknown, the build cannot be
+     *   resolved, or the build policy file exists but cannot be read.
      */
     async ResolveTargetBuild(targetValue, build = "latest", options = {})
     {
@@ -304,6 +377,10 @@ export class CjsToolIndex
      * Cached because a policy file is edited by a person between runs, not
      * during one, and re-reading it per resolution would put a file read in
      * front of every request to save a user a restart.
+     *
+     * @returns {Promise<CjsToolBuildPolicy>} The policy from the data root;
+     *   empty when the file is absent.
+     * @throws {Error} When the policy file exists but cannot be read or parsed.
      */
     async #GetPolicy()
     {
@@ -326,6 +403,16 @@ export class CjsToolIndex
      * stores only. The addressed route acquires a miss itself, when a target's
      * composed index the service has open knows the address, through that
      * index's path read.
+     *
+     * The overlay store is asked first, then the cache's raw copy, then its
+     * gzipped copy, decompressed.
+     *
+     * @param {string} address Content address,
+     *   `<shard>/<path-fnv1>_<md5>[.<suffix>]`; trimmed and lower-cased.
+     * @returns {Promise<{bytes: Buffer, store: string}|null>} The
+     *   payload bytes and the store, `overlay` or `cache`, that held them; null
+     *   when neither does.
+     * @throws {TypeError} When the address is malformed.
      */
     async ReadPayloadByAddress(address)
     {
@@ -401,8 +488,14 @@ export class CjsToolIndex
      * on disk. `.cache/tool-core` is deletable by design; the overlay root is
      * not.
      *
-     * @param {String} address
-     * @returns {Promise<Object|null>} gzipped bytes, or null when nothing holds it
+     * @param {string} address Content address,
+     *   `<shard>/<path-fnv1>_<md5>[.<suffix>]`; trimmed and lower-cased.
+     * @returns {Promise<{bytes: Buffer, store: string, encoded: boolean}|null>}
+     *   gzipped bytes, the store that held the payload (`cache` or `overlay`)
+     *   and `encoded` true, or null when nothing holds it
+     * @throws {TypeError} When the address is malformed.
+     * @throws {Error} When the compressed copy does not decompress to its
+     *   source.
      */
     async ReadCompressedPayloadByAddress(address)
     {
@@ -483,13 +576,32 @@ export class CjsToolIndex
         return { bytes: compressed, store: "cache", encoded: true };
     }
 
-    /** Reads the complete target/build app/res index graph. */
+    /**
+     * Reads the complete target/build app/res index graph.
+     *
+     * @param {object} [options={}] Build selection, as `ResolveBuild` takes it;
+     *   `target` is required.
+     * @returns {Promise<CjsToolIndexGraph>} The complete index graph.
+     * @throws {TypeError} When no target is given.
+     * @throws {Error} When the target or build cannot be resolved or an index
+     *   cannot be read.
+     */
     async ReadIndexes(options = {})
     {
         return this.#indexes.Read(this.#NormalizeSourceOptions(options));
     }
 
-    /** Reads complete indexes through a short public target alias. */
+    /**
+     * Reads complete indexes through a short public target alias.
+     *
+     * @param {string} targetValue Public target id.
+     * @param {string|number} [build="latest"] Build reference.
+     * @param {object} [options={}] Further build selection; `client` defaults
+     *   to the target's.
+     * @returns {Promise<CjsToolIndexGraph>} The complete index graph.
+     * @throws {Error} When the target is unknown, or the build or an index
+     *   cannot be read.
+     */
     async ReadTargetIndexes(targetValue, build = "latest", options = {})
     {
         const target = this.#targets.Get(targetValue);
@@ -503,7 +615,17 @@ export class CjsToolIndex
         });
     }
 
-    /** Opens a complete target/build index as a cached byte source. */
+    /**
+     * Opens a complete target/build index as a cached byte source.
+     *
+     * No overlays are composed; see `OpenTarget`.
+     *
+     * @param {object} [options={}] Build selection, as `ResolveBuild` takes it;
+     *   `target` is required.
+     * @returns {Promise<CjsToolIndexSource>} The source over the build's
+     *   official indexes.
+     * @throws {Error} When the indexes cannot be read.
+     */
     async Open(options = {})
     {
         const indexes = await this.ReadIndexes(options);
@@ -517,7 +639,22 @@ export class CjsToolIndex
         });
     }
 
-    /** Opens cached resource access through a short public target alias. */
+    /**
+     * Opens cached resource access through a short public target alias.
+     *
+     * Composes, in order, the build's generated index groups, the overlays the
+     * target inherits from other targets, and its own overlays; a later
+     * overlay of the same name replaces an earlier one.
+     *
+     * @param {string} targetValue Public target id.
+     * @param {string|number} [build="latest"] Build reference.
+     * @param {object} [options={}] Further build selection; `client` defaults
+     *   to the target's.
+     * @returns {Promise<CjsToolIndexSource|CjsToolIndexOverlaySource>} The
+     *   official source, or an overlay source when any overlay applies.
+     * @throws {Error} When the target is unknown, the indexes cannot be read,
+     *   or an overlay or generated index is invalid.
+     */
     async OpenTarget(targetValue, build = "latest", options = {})
     {
         const target = this.#targets.Get(targetValue);
@@ -587,7 +724,24 @@ export class CjsToolIndex
             : source;
     }
 
-    /** Installs one hash-safe generated index group for an exact target build. */
+    /**
+     * Installs one hash-safe generated index group for an exact target build.
+     *
+     * The target's game and provider come from the target registry.
+     *
+     * @param {object} [options={}] Group to install, as
+     *   `CjsToolIndexGeneratedStore.Install` takes it.
+     * @param {string} options.target Public target id.
+     * @param {string|number} options.build Exact build.
+     * @param {string} options.name Group name.
+     * @param {Array<object>} options.entries Content-addressed `res:/` entries.
+     * @param {object|null} [options.provenance] Record of what produced the
+     *   group.
+     * @returns {Promise<object>} The frozen group descriptor with its build
+     *   identity.
+     * @throws {Error} When there is no shared cache, the target is unknown, or
+     *   the installation fails.
+     */
     async InstallGeneratedIndex(options = {})
     {
         if (!this.#generated)
@@ -610,6 +764,20 @@ export class CjsToolIndex
     /**
      * Coordinates exact-build index normalize source options behavior against
      * current immutable source evidence.
+     *
+     * The target selects the profile; a given game or provider must match it.
+     * The client defaults to the public target's.
+     *
+     * @param {object} options Build selection.
+     * @param {string} options.target Target id; required.
+     * @param {string} [options.game] Expected game.
+     * @param {string} [options.provider] Expected provider.
+     * @param {string|number} [options.client] Client.
+     * @returns {object} The options with the profile's target, game and
+     *   provider, and the resolved client.
+     * @throws {TypeError} When no target is given.
+     * @throws {Error} When the target is unknown or the game or provider does
+     *   not match.
      */
     #NormalizeSourceOptions(options)
     {

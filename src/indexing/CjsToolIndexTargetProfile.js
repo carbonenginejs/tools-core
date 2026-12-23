@@ -4,6 +4,20 @@ const GameNames = Object.freeze({
 });
 
 /**
+ * One client of a target profile, as `CjsToolIndexTargetProfile.ResolveClient`
+ * returns it.
+ *
+ * @typedef {object} CjsToolIndexTargetClient
+ * @property {string} id Lower-case client id.
+ * @property {string} metadataToken Token naming the client's build metadata
+ *   document.
+ * @property {string} localFolder Folder the client installs into; the
+ *   lower-case metadata token unless overridden.
+ * @property {ReadonlyArray<string>} references Every lower-case name that
+ *   resolves to this client.
+ */
+
+/**
  * Immutable remote-acquisition profile selected by target.
  *
  * `provider` and `game` are provenance metadata. Only `target` selects this
@@ -16,6 +30,23 @@ export class CjsToolIndexTargetProfile
 
     /**
      * Creates a validated immutable target acquisition profile.
+     *
+     * @param {object} data Profile description.
+     * @param {string} data.target Target id that selects the profile.
+     * @param {string} [data.game="Eve"] Game classification.
+     * @param {string} data.provider Provider id.
+     * @param {string} [data.label] Display label; defaults to the target id.
+     * @param {string|number} [data.defaultBuildRef="latest"] Build reference used
+     *   when a caller names none.
+     * @param {object} data.remote HTTP(S) endpoints.
+     * @param {string} data.remote.metadataBaseUrl Build metadata base URL.
+     * @param {string} data.remote.indexBaseUrl App index base URL.
+     * @param {string} data.remote.appBaseUrl App payload base URL.
+     * @param {string} data.remote.resBaseUrl Resource payload base URL.
+     * @param {Record<string, {metadataToken: string, localFolder?: string}>} [data.clients]
+     *   Clients by id; `data.versions` is read when this is absent.
+     * @throws {TypeError} When the data is not an object or any field is
+     *   missing or invalid.
      */
     constructor(data)
     {
@@ -41,6 +72,14 @@ export class CjsToolIndexTargetProfile
 
     /**
      * Resolves a target client name, metadata token, or alias.
+     *
+     * The value is matched, trimmed and lower-cased, against each client's
+     * references.
+     *
+     * @param {string|number} value Client id, metadata token or local folder.
+     * @returns {CjsToolIndexTargetClient|null} The client, or null when none
+     *   matches.
+     * @throws {TypeError} When the value is not a valid build reference.
      */
     ResolveClient(value)
     {
@@ -59,6 +98,11 @@ export class CjsToolIndexTargetProfile
 
     /**
      * Serializes the profile without its private lookup map.
+     *
+     * Each client is written as its metadata token and local folder only.
+     *
+     * @returns {{target: string, game: string, provider: string, label: string, defaultBuildRef: string, remote: object, clients: Record<string, {metadataToken: string, localFolder: string}>}}
+     *   A plain object the constructor accepts again.
      */
     toJSON()
     {
@@ -83,6 +127,10 @@ export class CjsToolIndexTargetProfile
 
     /**
      * Normalizes an existing profile or target-profile-shaped object.
+     *
+     * @param {CjsToolIndexTargetProfile|object} value A profile, returned
+     *   unchanged, or the data the constructor takes.
+     * @returns {CjsToolIndexTargetProfile} The profile.
      */
     static from(value)
     {
@@ -93,6 +141,12 @@ export class CjsToolIndexTargetProfile
 
 /**
  * Normalizes a numeric or friendly build reference.
+ *
+ * @param {string|number} value Exact build number, `latest`, or a client
+ *   name.
+ * @returns {string} The trimmed, lower-case reference.
+ * @throws {TypeError} When the value is not a string or number, is empty, or
+ *   holds a slash or backslash.
  */
 export function normalizeBuildReference(value)
 {
@@ -113,6 +167,13 @@ export function normalizeBuildReference(value)
 
 /**
  * Normalizes a supported game classification to its public name.
+ *
+ * Matching ignores case; only `Eve` is supported.
+ *
+ * @param {string} value Game name.
+ * @returns {string} The public game name, such as `Eve`.
+ * @throws {TypeError} When the value is not a string or names no supported
+ *   game.
  */
 export function normalizeGame(value)
 {
@@ -129,6 +190,11 @@ export function normalizeGame(value)
 
 /**
  * Normalizes a provider id used within one game.
+ *
+ * @param {string} value Provider id.
+ * @returns {string} The trimmed, lower-case id.
+ * @throws {TypeError} When the value is not a string, or once lower-cased is
+ *   empty or does not match `[a-z0-9][a-z0-9._-]*`.
  */
 export function normalizeProviderId(value)
 {
@@ -142,7 +208,14 @@ export function normalizeProviderId(value)
     return id;
 }
 
-/** Normalizes the unique identity used to select an acquisition profile. */
+/**
+ * Normalizes the unique identity used to select an acquisition profile.
+ *
+ * @param {string} value Target id.
+ * @returns {string} The trimmed, lower-case id.
+ * @throws {TypeError} When the value is not a string, or once lower-cased is
+ *   empty or does not match `[a-z0-9][a-z0-9._-]*`.
+ */
 export function normalizeIndexTargetId(value)
 {
     const id = normalizeOptionalString(value)?.toLowerCase();

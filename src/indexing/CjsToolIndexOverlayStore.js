@@ -11,6 +11,41 @@ import { createPathMatcher } from "./pathMatcher.js";
 import * as utils from "../utils.js";
 import { normalizeTargetId } from "../target/CjsToolTarget.js";
 
+/** @typedef {import("./CjsToolIndexGraph.js").CjsToolIndexResolution} CjsToolIndexResolution */
+/** @typedef {import("./CjsToolIndexGroup.js").CjsToolIndexGroup} CjsToolIndexGroup */
+
+/**
+ * An overlay's `overlay.json` manifest plus the directory it lives in, as the
+ * store's import and revision methods return it (deep-frozen).
+ *
+ * @typedef {object} CjsToolIndexOverlayManifest
+ * @property {string} directory The overlay directory.
+ * @property {string} schema `carbon.resource-overlay`.
+ * @property {number} version Manifest version.
+ * @property {string} target Target id.
+ * @property {string} game Game name.
+ * @property {string} provider Provider id.
+ * @property {string} name Overlay name.
+ * @property {string} mode `fallback` or `override`.
+ * @property {ReadonlyArray<string>} builds Exact builds the overlay applies
+ *   to, or `*` for any.
+ * @property {string} storageKind `persistent-overlay` or `remote-overlay`.
+ * @property {string} indexFile Index file name inside the directory.
+ * @property {string|null} payloadDirectory Mirrored payload folder of a
+ *   `logical-path` overlay, otherwise null.
+ * @property {string|null} payloadLayout `logical-path` or `content-address`;
+ *   null for a remote overlay.
+ * @property {number} [revision] Revision, from 1; local overlays only.
+ * @property {Array<object>} [history] Superseded revisions; local overlays
+ *   only.
+ * @property {string} [baseUrl] Payload base URL; remote overlays only.
+ * @property {number} rowCount Number of index rows.
+ * @property {number|null} byteLength Total payload bytes; null for a remote
+ *   overlay.
+ * @property {object|null} provenance Caller-supplied record of what produced
+ *   the overlay.
+ */
+
 const ManifestSchema = "carbon.resource-overlay";
 const ManifestVersion = 1;
 const TranslationMarkerSchema = "carbon.translation-markers";
@@ -56,6 +91,12 @@ export class CjsToolIndexOverlayStore
     /**
      * Anchors persistent overlay discovery and import beneath one resolved data
      * directory.
+     *
+     * Overlays live under `<directory>/games/<target>/overlays/<name>`; the
+     * shared content-addressed payload store is `<directory>/ResFiles`.
+     *
+     * @param {string} [directory=path.resolve(process.cwd(), "data.local")] Data
+     *   root.
      */
     constructor(directory = path.resolve(process.cwd(), "data.local"))
     {
@@ -64,7 +105,15 @@ export class CjsToolIndexOverlayStore
         Object.freeze(this);
     }
 
-    /** Gets one deterministic persistent overlay directory. */
+    /**
+     * Gets one deterministic persistent overlay directory.
+     *
+     * @param {string} targetValue Target id.
+     * @param {string} nameValue Overlay name; lower-cased.
+     * @returns {string} Absolute `<directory>/games/<target>/overlays/<name>`.
+     * @throws {TypeError} When the target id or overlay name is invalid.
+     * @throws {Error} When the joined path escapes the data root.
+     */
     GetOverlayDirectory(targetValue, nameValue)
     {
         const target = normalizeTargetId(targetValue);
@@ -73,7 +122,28 @@ export class CjsToolIndexOverlayStore
         return safeJoin(this.directory, "games", target, "overlays", name);
     }
 
-    /** Opens every compatible overlay for one exact target build. */
+    /**
+     * Opens every compatible overlay for one exact target build.
+     *
+     * Overlay directories are visited in name order; hidden ones are skipped,
+     * and so are disabled overlays and those whose builds exclude this one.
+     *
+     * @param {string} targetValue Target id.
+     * @param {string|number} buildValue Exact build.
+     * @param {object} [expected={}] Selection and identity checks.
+     * @param {Array<string>} [expected.names] Only these overlays; all when
+     *   absent.
+     * @param {string} [expected.game] Game each manifest must name.
+     * @param {string} [expected.provider] Provider each manifest must name.
+     * @param {string} [expected.buildRef] Build reference recorded on each
+     *   overlay; defaults to the build.
+     * @param {string|null} [expected.client] Client recorded on each overlay.
+     * @returns {Promise<ReadonlyArray<CjsToolIndexOverlay>>} The opened
+     *   overlays; empty when the target has no overlay directory.
+     * @throws {TypeError} When the target, build or names are invalid.
+     * @throws {Error} When a manifest is unsupported or does not match, or an
+     *   index row count differs from its manifest.
+     */
     async OpenTarget(targetValue, buildValue, expected = {})
     {
         const target = normalizeTargetId(targetValue);
@@ -126,7 +196,38 @@ export class CjsToolIndexOverlayStore
         return Object.freeze(overlays);
     }
 
-    /** Imports validated payloads and a resfileindex-style manifest transactionally. */
+    /**
+     * Imports validated payloads and a resfileindex-style manifest transactionally.
+     *
+     * Everything is staged in a hidden sibling directory and renamed into
+     * place at the end; on failure the stage is removed.
+     *
+     * @param {object} options Overlay to create.
+     * @param {string} options.target Target id.
+     * @param {string} options.name Overlay name.
+     * @param {string} [options.mode="fallback"] `fallback` or `override`.
+     * @param {string} options.game Game name.
+     * @param {string} options.provider Provider id.
+     * @param {Array<string|number>} [options.builds=["*"]] Exact builds, or `*`.
+     * @param {Array<CjsToolIndexEntry|object>} options.entries `res:/` entries
+     *   whose `location` is the source file under `sourceDirectory`; an entry
+     *   may carry an `address` to store a derived payload under.
+     * @param {string} options.sourceDirectory Directory holding the source
+     *   files.
+     * @param {string} [options.layout="content-address"] `content-address` or
+     *   `logical-path`.
+     * @param {string} [options.indexFile] Index file name; defaults to
+     *   `resfileindex.json` for `content-address`, `resfileindex.txt`
+     *   otherwise.
+     * @param {object|null} [options.provenance=null] Record of what produced
+     *   the overlay.
+     * @returns {Promise<CjsToolIndexOverlayManifest>} The written manifest and
+     *   directory.
+     * @throws {TypeError} When an identity field, build, entry list or file
+     *   name is invalid.
+     * @throws {Error} When the overlay already exists, an entry is not `res:/`
+     *   or repeats a path, or a payload fails its address, size or md5 check.
+     */
     async Import(options)
     {
         const target = normalizeTargetId(options?.target);
@@ -226,6 +327,19 @@ export class CjsToolIndexOverlayStore
      * because the payloads are content-addressed: identical rows mean identical
      * bytes. A `logical-path` overlay cannot answer the question at all, so it
      * must be migrated before it can be revised.
+     *
+     * An overlay that does not exist yet is imported. A revision always writes
+     * the `content-address` layout and records the superseded revision in
+     * `history`.
+     *
+     * @param {object} options Overlay declaration, as `Import` takes it.
+     *   `mode`, `builds`, `game` and `provider` default to the current
+     *   manifest's.
+     * @returns {Promise<CjsToolIndexOverlayManifest>} The manifest and
+     *   directory, with `revised` true when a new revision was written and
+     *   false when nothing changed (absent when the overlay was imported).
+     * @throws {Error} When the overlay is remote or stored by logical path, or
+     *   any import check fails.
      */
     async Revise(options)
     {
@@ -396,6 +510,22 @@ export class CjsToolIndexOverlayStore
      * or does not, and nothing is removed. The mirrored `res/` tree is left
      * behind for the caller to delete once it is satisfied, because the whole
      * point of the data root is that it holds what cannot be re-downloaded.
+     *
+     * Without `apply: true` nothing is written and the plan is returned.
+     *
+     * @param {object} options Overlay to migrate.
+     * @param {string} options.target Target id.
+     * @param {string} options.name Overlay name.
+     * @param {string|null} [options.renameTo] New overlay name; keeps the name
+     *   when absent.
+     * @param {boolean} [options.apply] Writes the migration; otherwise only
+     *   plans it.
+     * @returns {Promise<{target: string, name: string, renameTo: string, layout: string, indexFile: string, rowCount: number, alreadyMigrated: boolean, written: number, reused: number, byteLength: number, applied: boolean, directory?: string, retiredPayloadDirectory?: (string|null)}>}
+     *   The deep-frozen plan; once applied it also names the destination
+     *   directory and where the mirrored payload tree was moved.
+     * @throws {Error} When the overlay is remote, holds translated payloads by
+     *   logical path, references a payload that is not stored, or the rename
+     *   target already exists.
      */
     async Migrate(options)
     {
@@ -630,6 +760,22 @@ export class CjsToolIndexOverlayStore
     /**
      * Copies one import's payloads into their stored positions and returns the
      * index records that name them.
+     *
+     * Each source file is hashed and checked against its entry. A
+     * `logical-path` import copies it under `<importDirectory>/res`; a
+     * `content-address` import writes it to the shared store.
+     *
+     * @param {object} options Payloads to write.
+     * @param {Array<{entry: CjsToolIndexEntry, address: (string|null)}>} options.entries
+     *   Normalized entries, each with an optional stored address.
+     * @param {string} options.sourceDirectory Directory holding the source
+     *   files.
+     * @param {string} options.layout `logical-path` or `content-address`.
+     * @param {string} options.importDirectory Staging directory.
+     * @returns {Promise<{records: ReadonlyArray<CjsToolIndexEntry>, byteLength: number}>}
+     *   The stored records sorted by logical path, and their total size.
+     * @throws {Error} When a source file is missing or fails its address, size
+     *   or md5 check.
      */
     async #WritePayloads({ entries, sourceDirectory, layout, importDirectory })
     {
@@ -704,6 +850,15 @@ export class CjsToolIndexOverlayStore
      * correct and re-writing it would be pure I/O. The write goes through a
      * unique temporary name so two overlays importing the same bytes at once
      * cannot see a half-written file.
+     *
+     * @param {CjsToolIndexEntry|object} record Record whose `location` is the
+     *   stored address.
+     * @param {Uint8Array} bytes Payload bytes.
+     * @param {object} [options={}] Write options.
+     * @param {boolean} [options.overwrite] Replaces a payload already stored at
+     *   the address.
+     * @returns {Promise<boolean>} True when the payload was written, false
+     *   when it was already there.
      */
     async #StorePayload(record, bytes, options = {})
     {
@@ -748,6 +903,13 @@ export class CjsToolIndexOverlayStore
      * has nowhere to put. Those facts previously lived only in the manifest
      * beside it, which meant an index handed to anyone on its own arrived
      * anonymous.
+     *
+     * @param {string} directory Directory to write in.
+     * @param {string} indexFile Index file name; `.json` selects the JSON form.
+     * @param {Iterable<CjsToolIndexEntry>} records Index rows.
+     * @param {object} header JSON index header; unused for comma-separated
+     *   text.
+     * @returns {Promise<string>} The text written.
      */
     async #WriteIndex(directory, indexFile, records, header)
     {
@@ -768,13 +930,26 @@ export class CjsToolIndexOverlayStore
      * derivable from the index row alone - no download, no read - so "have I
      * already translated exactly these bytes" is answerable before fetching
      * anything.
+     *
+     * @param {string} address Game address, `<shard>/<path-fnv1>_<md5>`, with
+     *   an optional derived suffix.
+     * @returns {Promise<boolean>} True when the shared store holds a payload at
+     *   the address.
+     * @throws {Error} When the address is malformed or its shard does not match
+     *   its hash.
      */
     async HasStoredPayload(address)
     {
         return exists(safeJoin(this.payloadStore, normalizeStoredAddress(address)));
     }
 
-    /** Reads one stored payload by address. */
+    /**
+     * Reads one stored payload by address.
+     *
+     * @param {string} address Game address, with an optional derived suffix.
+     * @returns {Promise<Buffer>} The stored bytes.
+     * @throws {Error} When the address is malformed or nothing is stored there.
+     */
     async ReadStoredPayload(address)
     {
         return fs.readFile(safeJoin(this.payloadStore, normalizeStoredAddress(address)));
@@ -793,6 +968,10 @@ export class CjsToolIndexOverlayStore
      * It is written as named fields rather than a packed string. Someone opening
      * this file is trying to work out why a build did or did not rebuild, and
      * `"b0.1.0+structural"` requires reading this source to decode.
+     *
+     * @returns {Promise<Record<string, object>>} Markers keyed by backend
+     *   suffix; empty when the marker file does not exist.
+     * @throws {SyntaxError} When the marker file is not valid JSON.
      */
     async ReadTranslationMarkers()
     {
@@ -815,7 +994,17 @@ export class CjsToolIndexOverlayStore
         }
     }
 
-    /** Records how one backend's stored translations were just produced. */
+    /**
+     * Records how one backend's stored translations were just produced.
+     *
+     * The marker replaces that backend's previous one and is stamped with
+     * `updatedAt`; other backends' markers are kept.
+     *
+     * @param {string} suffix Backend suffix, such as `webgpu`.
+     * @param {object} marker Named fields describing the producer.
+     * @returns {Promise<Record<string, object>>} Every backend's marker after
+     *   the write, deep-frozen.
+     */
     async WriteTranslationMarker(suffix, marker)
     {
         const backends = {
@@ -843,19 +1032,43 @@ export class CjsToolIndexOverlayStore
         return utils.freezeData(backends);
     }
 
-    /** The marker sits at the store root, where no shard directory can collide. */
+    /**
+     * The marker sits at the store root, where no shard directory can collide.
+     *
+     * @returns {string} Absolute path of `translations.json` in the payload
+     *   store.
+     */
     #TranslationMarkerPath()
     {
         return path.join(this.payloadStore, "translations.json");
     }
 
-    /** Locates one payload in the shared store without letting a row escape it. */
+    /**
+     * Locates one payload in the shared store without letting a row escape it.
+     *
+     * @param {CjsToolIndexEntry|object} record Record whose `location` is the
+     *   stored address.
+     * @returns {string} Absolute payload path in the shared store.
+     * @throws {Error} When the path escapes the store or the record is invalid.
+     */
     #ResolveStoredPayload(record)
     {
         return safeJoin(this.payloadStore, CjsToolIndexEntry.from(record).location);
     }
 
-    /** Puts a staged overlay in place, restoring the old one if it cannot. */
+    /**
+     * Puts a staged overlay in place, restoring the old one if it cannot.
+     *
+     * The directory being retired is first renamed to a hidden backup, the
+     * stage is renamed to the destination, and the backup is then removed.
+     *
+     * @param {string} stageDirectory Staged overlay directory.
+     * @param {string} destination Where the overlay goes.
+     * @param {string} name Overlay name, used for the backup's name.
+     * @param {string} [retire=destination] Existing directory the stage
+     *   replaces; differs from `destination` when the overlay is renamed.
+     * @returns {Promise<void>}
+     */
     async #SwapDirectory(stageDirectory, destination, name, retire = destination)
     {
         const backupDirectory = safeJoin(
@@ -891,7 +1104,18 @@ export class CjsToolIndexOverlayStore
         }
     }
 
-    /** Transactionally replaces one explicitly named persistent overlay. */
+    /**
+     * Transactionally replaces one explicitly named persistent overlay.
+     *
+     * The replacement is imported under a temporary name, renamed, and swapped
+     * in; the old overlay is restored if the swap fails. An overlay that does
+     * not exist yet is imported.
+     *
+     * @param {object} options Overlay declaration, as `Import` takes it.
+     * @returns {Promise<CjsToolIndexOverlayManifest>} The new manifest and
+     *   directory, with `replaced` true when an overlay was replaced.
+     * @throws {Error} When the import or the swap fails.
+     */
     async Replace(options)
     {
         const target = normalizeTargetId(options?.target);
@@ -969,7 +1193,33 @@ export class CjsToolIndexOverlayStore
         }
     }
 
-    /** Registers a remote resfileindex-style fallback without copying payloads. */
+    /**
+     * Registers a remote resfileindex-style fallback without copying payloads.
+     *
+     * Writes only `overlay.json` and a comma-separated `resfileindex.txt`;
+     * payloads are fetched from `baseUrl` when read.
+     *
+     * @param {object} options Overlay to register.
+     * @param {string} options.target Target id.
+     * @param {string} options.name Overlay name.
+     * @param {string} [options.mode="fallback"] `fallback` or `override`.
+     * @param {string} options.game Game name.
+     * @param {string} options.provider Provider id.
+     * @param {Array<string|number>} [options.builds=["*"]] Exact builds, or `*`.
+     * @param {Array<CjsToolIndexEntry|object>} options.entries `res:/` entries
+     *   whose `location` is relative to `baseUrl`; each needs a checksum and
+     *   an uncompressed size.
+     * @param {string} options.baseUrl HTTP(S) payload base URL without
+     *   credentials, query or fragment.
+     * @param {object|null} [options.provenance=null] Record of what produced
+     *   the overlay.
+     * @returns {Promise<CjsToolIndexOverlayManifest>} The written manifest and
+     *   directory.
+     * @throws {TypeError} When an identity field, build, entry list or base URL
+     *   is invalid.
+     * @throws {Error} When the overlay already exists, or an entry lacks a
+     *   checksum or size or has a mismatched content address.
+     */
     async ImportRemote(options)
     {
         const target = normalizeTargetId(options?.target);
@@ -1064,6 +1314,16 @@ export class CjsToolIndexOverlayStore
      * Validates an overlay manifest and index before opening an immutable
      * build-compatible view. Disabled manifests return no overlay before index
      * loading; an omitted enabled field keeps the overlay active.
+     *
+     * @param {string} directory Overlay directory.
+     * @param {string} target Normalized target id.
+     * @param {string} build Exact build.
+     * @param {object} expected Identity checks and recorded build identity, as
+     *   `OpenTarget` takes them.
+     * @returns {Promise<CjsToolIndexOverlay|null>} The overlay, or null when it
+     *   is disabled or excludes the build.
+     * @throws {Error} When the manifest is unsupported or does not match, or
+     *   the index row count differs from the manifest.
      */
     async #OpenOverlay(directory, target, build, expected)
     {
@@ -1135,6 +1395,37 @@ export class CjsToolIndexOverlay
     /**
      * Freezes an opened overlay's identity, provenance, index, and
      * payload-location contract.
+     *
+     * @param {object} options Validated manifest fields plus the opened state.
+     * @param {string} options.schema Manifest schema.
+     * @param {number} options.version Manifest version.
+     * @param {string} options.target Target id.
+     * @param {string} options.game Game name.
+     * @param {string} options.provider Provider id.
+     * @param {string} options.buildRef Build reference the overlay was opened
+     *   for.
+     * @param {string} options.build Exact build.
+     * @param {string|null} options.client Client id, or null.
+     * @param {string} options.name Overlay name.
+     * @param {string} options.mode `fallback` or `override`.
+     * @param {string} options.storageKind `persistent-overlay`,
+     *   `remote-overlay` or `generated-cache`.
+     * @param {string} [options.indexFile] Index file name.
+     * @param {string|null} [options.payloadLayout] `logical-path` or
+     *   `content-address`.
+     * @param {number} [options.revision] Revision; 1 when absent.
+     * @param {Array<object>} [options.history] Superseded revisions.
+     * @param {string|null} [options.baseUrl] Payload base URL of a remote
+     *   overlay.
+     * @param {Iterable<string>} options.builds Builds the overlay applies to.
+     * @param {string} options.directory Overlay directory.
+     * @param {CjsToolIndexGroup} options.group The overlay's parsed index.
+     * @param {number} options.rowCount Number of index rows.
+     * @param {number|null} options.byteLength Total payload bytes.
+     * @param {object|null} options.provenance What produced the overlay.
+     * @param {string|null} options.payloadDirectory Where local payloads are
+     *   stored.
+     * @throws {TypeError} When the revision or history is invalid.
      */
     constructor(options)
     {
@@ -1164,7 +1455,14 @@ export class CjsToolIndexOverlay
         Object.freeze(this);
     }
 
-    /** Resolves one overlay path without reading its payload. */
+    /**
+     * Resolves one overlay path without reading its payload.
+     *
+     * @param {string} logicalPath Logical path; `res:/` when it has no root.
+     * @returns {CjsToolIndexResolution|null} The overlay resolution, or null
+     *   when the overlay does not declare the path.
+     * @throws {Error} When the path is empty or unsafe.
+     */
     Resolve(logicalPath)
     {
         const record = this.group.Find(logicalPath);
@@ -1172,7 +1470,18 @@ export class CjsToolIndexOverlay
         return record ? this.#CreateResolution(record) : null;
     }
 
-    /** Matches overlay paths with the same matcher contract as CjsToolIndexGraph. */
+    /**
+     * Matches overlay paths with the same matcher contract as CjsToolIndexGraph.
+     *
+     * @param {string} pattern Path pattern.
+     * @param {object} [options={}] Matcher options.
+     * @param {string} [options.type="wildcard"] `wildcard`, `glob`, `exact` or
+     *   `regex`.
+     * @param {string} [options.flags] Regular-expression flags for `regex`.
+     * @returns {ReadonlyArray<CjsToolIndexResolution>} Matches in index order,
+     *   frozen.
+     * @throws {Error} When the pattern or type is invalid.
+     */
     Match(pattern, options = {})
     {
         const matcher = createPathMatcher(pattern, {
@@ -1186,7 +1495,15 @@ export class CjsToolIndexOverlay
             .map((record) => this.#CreateResolution(record)));
     }
 
-    /** Reads one persistent overlay payload; it was validated when installed. */
+    /**
+     * Reads one persistent overlay payload; it was validated when installed.
+     *
+     * @param {CjsToolIndexEntry|object} record The overlay record to read.
+     * @returns {Promise<{bytes: Buffer, payloadPath: string}>} The frozen bytes
+     *   and the file they came from.
+     * @throws {Error} When the overlay is not stored locally, the path escapes
+     *   the store, or the file cannot be read.
+     */
     async Read(record)
     {
         if (this.storageKind !== "persistent-overlay")
@@ -1200,7 +1517,15 @@ export class CjsToolIndexOverlay
         return Object.freeze({ bytes, payloadPath });
     }
 
-    /** Gets one payload path without allowing an index entry to escape the store. */
+    /**
+     * Gets one payload path without allowing an index entry to escape the store.
+     *
+     * @param {CjsToolIndexEntry|object} record The overlay record.
+     * @returns {string} Absolute payload path: under the mirrored payload
+     *   folder for `logical-path`, in the shared store for `content-address`.
+     * @throws {Error} When the overlay is not stored locally or the path
+     *   escapes the store.
+     */
     GetPayloadPath(record)
     {
         if (this.storageKind !== "persistent-overlay")
@@ -1214,6 +1539,13 @@ export class CjsToolIndexOverlay
     /**
      * Projects an index record into the target-qualified resolution shape
      * consumed by readers.
+     *
+     * The source URL is the remote base URL joined with the location, or a
+     * `generated-cache://` or `local-overlay://` URL naming the overlay.
+     *
+     * @param {CjsToolIndexEntry} record The overlay record.
+     * @returns {CjsToolIndexResolution} The deep-frozen resolution, with
+     *   `overlay`, `overlayMode` and `storageKind` set.
      */
     #CreateResolution(record)
     {

@@ -2,6 +2,16 @@ import { BlueFileUtil, BlueResFileSystemForm, BlueResFileSystemLocal } from "@ca
 import { CjsToolIndexAnswerCatalog } from "./CjsToolIndexAnswerCatalog.js";
 
 /**
+ * The exact-build source a local file system reads through.
+ *
+ * @typedef {object} CjsToolResFileSystemSource
+ * @property {function(string, object): Array<object>} Match Lists the build's
+ *   index records by path pattern.
+ * @property {function(string): Promise<{bytes: (ArrayBufferView|ArrayBuffer)}>} Fetch
+ *   Reads one file's bytes.
+ */
+
+/**
  * tools-core's local file system for one exact build: the Node host's implementation of the runtime's
  * `BlueResFileSystemLocal` stub, which a host extends and the orchestrator registers on `blue.paths`, as each
  * file system provides its own files. What the build holds (existence, directories) comes
@@ -25,7 +35,10 @@ export class CjsToolResFileSystemLocal extends BlueResFileSystemLocal
     _protocol = "res";
 
     /**
-     * @param {{ Match: function(string, object): Array<object>, Fetch: function(string): Promise<{ bytes: ArrayBufferView|ArrayBuffer }> }} source
+     * Creates the file system over one exact-build source, building its index
+     * file system from the source's records.
+     *
+     * @param {CjsToolResFileSystemSource} source
      *   The exact-build source.
      * @param {string} [protocol="res"] The protocol it is read under; a subclass declaring that protocol registers it.
      */
@@ -40,18 +53,24 @@ export class CjsToolResFileSystemLocal extends BlueResFileSystemLocal
     /**
      * Whether the build holds the file.
      * @adapted from the build's index, not search-path folders
+     * @param {string} filename Path read under this instance's protocol.
+     * @returns {boolean} True when the build's index holds the file.
      */
     FileExists(filename) { return this._index.FileExists(this.ToResPath(filename)); }
 
     /**
      * Whether the build holds a directory at the path.
      * @adapted from the build's index, not search-path folders
+     * @param {string} dir Directory path read under this instance's protocol.
+     * @returns {boolean} True when the build's index holds files below it.
      */
     IsDirectory(dir) { return this._index.IsDirectory(this.ToResPath(dir)); }
 
     /**
      * Adds the entries the build holds in the directory.
      * @adapted from the build's index, not search-path folders
+     * @param {string} dir Directory path read under this instance's protocol.
+     * @param {Set<string>} results Entry names, added to.
      */
     GetDirectoryContents(dir, results) { return this._index.GetDirectoryContents(this.ToResPath(dir), results); }
 
@@ -60,6 +79,10 @@ export class CjsToolResFileSystemLocal extends BlueResFileSystemLocal
      * system does (BlueResFileSystemRemote.cpp:38-43).
      * @adapted asynchronous, answering `{ form: "bytes", data }` (IBlueResFileSystem.js), read through the build's
      *   `Fetch`
+     * @param {string} resPath Path read under this instance's protocol.
+     * @param {object} _request The form to answer in, and a signal; unused, since only bytes are answered.
+     * @returns {Promise<{form: string, data: Uint8Array}>} The file's bytes in the `bytes` form.
+     * @throws {Error} When the build does not declare the file or it cannot be fetched.
      */
     async GetStreamFromPath(resPath, _request)
     {
@@ -72,13 +95,18 @@ export class CjsToolResFileSystemLocal extends BlueResFileSystemLocal
     /**
      * No disk path: the build's files are read through its source, not opened from a folder.
      * @adapted the build has no search-path folder to resolve into; `null` is Carbon's false
+     * @param {string} _path Res path; unused.
+     * @returns {null} Always null.
      */
     ResolvePathW(_path) { return null; }
 
     /**
      * The build's `res:` path for a path read under this instance's protocol; the build's index and `Fetch` know `res:`
      * only.
-     * @cjs
+     *
+     * @param {string} path Path read under this instance's protocol.
+     * @returns {string} The path with the protocol prefix replaced by `res:`, or unchanged when it has another prefix
+     *   or the protocol is `res`.
      */
     ToResPath(path)
     {

@@ -2,6 +2,24 @@ import { normalizeLogicalPath } from "./CjsToolIndexEntry.js";
 
 /**
  * Creates an exact, wildcard, or regular-expression logical-path matcher.
+ *
+ * Exact and wildcard patterns are normalized like logical paths (lower case,
+ * forward slashes, a default root). In a wildcard, `*` matches any run of
+ * characters, `/` included, and `?` one character. A regular expression is
+ * tested against the normalized logical path; `g` and `y` flags are dropped
+ * and `u` is added unless `u` or `v` is present.
+ *
+ * @param {string} value Pattern.
+ * @param {object} [options={}] Matcher options.
+ * @param {string} [options.type="wildcard"] `wildcard` (or `glob`), `exact`
+ *   or `regex`.
+ * @param {string} [options.defaultRoot="res"] Root for a pattern without one.
+ * @param {string} [options.flags="i"] Regular-expression flags for `regex`.
+ * @returns {function(string): boolean} Predicate over normalized logical
+ *   paths.
+ * @throws {Error} When the type is unknown, the pattern is empty or unsafe,
+ *   or the flags are invalid.
+ * @throws {SyntaxError} When a `regex` pattern does not compile.
  */
 export function createPathMatcher(value, options = {})
 {
@@ -50,6 +68,9 @@ export function createPathMatcher(value, options = {})
 
 /**
  * Detects whether a path expression contains wildcard characters.
+ *
+ * @param {string} value Path expression.
+ * @returns {boolean} True when it contains `*` or `?`.
  */
 export function hasPathWildcard(value)
 {
