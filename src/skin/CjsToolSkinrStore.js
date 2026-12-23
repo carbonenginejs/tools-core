@@ -47,6 +47,8 @@ import Database from "better-sqlite3";
 import { resolveDataRoot } from "../cache/resolveDataRoot.js";
 import { CjsToolSkinrDesigns } from "./CjsToolSkinrDesigns.js";
 
+/** @typedef {import("../sde/CjsToolSdeDatabase.js").BetterSqlite3Database} BetterSqlite3Database */
+
 const DATABASE_SCHEMA = "carbon.skinr.sqlite";
 const DATABASE_VERSION = 1;
 
@@ -68,7 +70,7 @@ export class CjsToolSkinrStore
      * for paged listings. `open` is the usual way in; it also migrates the
      * schema.
      *
-     * @param {object} database An open better-sqlite3 handle.
+     * @param {BetterSqlite3Database} database An open better-sqlite3 handle.
      * @param {string} filePath Path of the database file.
      */
     constructor(database, filePath)

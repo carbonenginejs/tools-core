@@ -4,6 +4,7 @@ import { CJS_SKIN_TABLES, CjsToolSkinBuilder } from "./CjsToolSkinBuilder.js";
 import { CJS_SKINR_TABLES, CjsToolSkinrBuilder } from "./CjsToolSkinrBuilder.js";
 
 /** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
 
 const SkinTables = Object.freeze([ ...new Set([
     ...CJS_SKIN_TABLES,
@@ -94,8 +95,8 @@ export class CjsToolSkin
     /**
      * Loads required tables once and builds both exact-source libraries.
      *
-     * @param {object} source Exact-build SDE source with `LoadTables(names)` and its `target`, `game`, `provider`
-     * and `build`.
+     * @param {CjsToolSdeSource} source Exact-build SDE source with `LoadTables(names)` and its `target`, `game`,
+     * `provider` and `build`.
      * @returns {Promise<Readonly<{skin: object, skinr: object}>>} The SKIN and SKINR library documents.
      * @throws {TypeError} When the source has no `LoadTables`.
      */
@@ -148,7 +149,7 @@ export class CjsToolSkin
      * Loads the required tables from one source and produces both skin-library
      * families.
      *
-     * @param {object} source Exact-build SDE source, as `BuildAllFromSource` takes it.
+     * @param {CjsToolSdeSource} source Exact-build SDE source, as `BuildAllFromSource` takes it.
      * @returns {Promise<Readonly<{skin: object, skinr: object}>>} The SKIN and SKINR library documents.
      */
     static buildAllFromSource(source)

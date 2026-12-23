@@ -1,3 +1,5 @@
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 /**
  * Compares numeric SDE identities without losing deterministic string fallback.
  * Two safe integers compare numerically; anything else compares as text.
@@ -43,8 +45,8 @@ export function normalizeId(value, label = "SDE identity")
  * Returns deterministic entries from one prepared SDE table, sorted by
  * identity. A record's `_key` wins over its table key.
  *
- * @param {Map<*, object>|object[]|Object<string, object>} value Table as a Map, an array of keyed records, or an
- * object keyed by identity.
+ * @param {Map<(number|string), object>|object[]|Object<string, object>} value Table as a Map, an array of keyed
+ * records, or an object keyed by identity.
  * @param {string} label Table name, used in error messages.
  * @returns {Array<[number, object]>} `[id, record]` pairs.
  * @throws {TypeError} When the table has another shape, a record is not an object, or an identity is invalid.
@@ -88,7 +90,7 @@ export function tableEntries(value, label)
  * Each record is transformed, stamped with its identity under `idField`, and
  * key-sorted.
  *
- * @param {Map<*, object>|object[]|Object<string, object>} value Prepared SDE table.
+ * @param {Map<(number|string), object>|object[]|Object<string, object>} value Prepared SDE table.
  * @param {string} label Table name, used in error messages.
  * @param {string} idField Field each output record carries its identity in.
  * @param {?function(object, number): ?object} [transform=null] Maps a record, without `_key`, and its identity to
@@ -124,7 +126,7 @@ export function mapRecords(value, label, idField, transform = null, options = {}
 /**
  * Normalizes the official `_key`/`_value` pair-array representation.
  *
- * @param {*} value Pair array; anything that is not an array gives no pairs.
+ * @param {unknown} value Pair array; anything that is not an array gives no pairs.
  * @param {string} keyField Field name for each pair's identity.
  * @param {string} valueField Field name for each pair's value.
  * @returns {object[]} `{ [keyField]: id, [valueField]: value }` records, sorted by identity.
@@ -194,8 +196,8 @@ export function normalizeOrderedIdArray(value, label)
  * Recursively sorts object keys without changing authored array order. Keys
  * holding `undefined` are dropped.
  *
- * @param {*} value JSON-like value; primitives are returned unchanged.
- * @returns {*} A new value with every object's keys in sorted order.
+ * @param {JsonValue} value JSON-like value; primitives are returned unchanged.
+ * @returns {JsonValue} A new value with every object's keys in sorted order.
  */
 export function sortValue(value)
 {
