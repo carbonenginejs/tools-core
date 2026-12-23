@@ -54,9 +54,9 @@ test("recovered default config carries the reconstructed families and portable o
     }
 });
 
-test("a method whose inline body opens and closes on its own line is declared, also right after an access specifier", () =>
+test("inline methods are declared: a body on its own line, one right after an access specifier, a constructor with an initialiser list", () =>
 {
-    // Modeled on IBlueResMan.h:24-35, BlackWriter.h:24 and AudManager.h:99.
+    // Modeled on IBlueResMan.h:24-35, BlackWriter.h:24, AudManager.h:99 and ITr2DebugRenderer2.h:58-64.
     const parsed = scanner.__test.parseHeaderFile(`
         struct IBlueResManNotifications
         {
@@ -77,7 +77,7 @@ test("a method whose inline body opens and closes on its own line is declared, a
     `, "BlackWriter.h");
     const methods = name => parsed.classes.find(item => item.name === name).methods.map(item => item.name);
     assert.deepEqual(methods("IBlueResManNotifications"), [ "OnResourceCreated", "OnResourceFromCache" ]);
-    assert.deepEqual(methods("BlackWriter"), [ "GetStrings", "GetStateValue" ]);
+    assert.deepEqual(methods("BlackWriter"), [ "GetStrings", "GetStateValue", "BlackWriter" ]);
 });
 
 test("a template's EXPOSURE_BEGIN_IMP block is the class its class id names", () =>

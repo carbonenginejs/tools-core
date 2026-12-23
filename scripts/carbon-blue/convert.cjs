@@ -843,7 +843,7 @@ function parseHeaderFile(text, source)
         const bases = parseBases(match[3] || "");
         const structDefs = [];
         const fields = parseFields(body, source, lineOf(clean, bodyStart), structDefs);
-        const methods = parseMethodDeclarations(body, source, lineOf(clean, bodyStart))
+        const methods = parseMethodDeclarations(body, source, lineOf(clean, bodyStart), className)
             .map(method => ({
                 ...method,
                 declaredOn: className
@@ -882,7 +882,7 @@ function parseHeaderFile(text, source)
                 declarationKind: "struct",
                 bases: [],
                 fields: qualifySiblingTypes(parseFields(structDef.body, source, structDef.line)),
-                methods: parseMethodDeclarations(structDef.body, source, structDef.line)
+                methods: parseMethodDeclarations(structDef.body, source, structDef.line, structDef.name)
                     .map(method => ({ ...method, declaredOn: `${className}.${structDef.name}` }))
             });
         }
@@ -1960,7 +1960,7 @@ function sameLineBodyStart(line)
     return -1;
 }
 
-function parseMethodDeclarations(body, source, baseLine = 1)
+function parseMethodDeclarations(body, source, baseLine = 1, className = null)
 {
     // Nested struct methods have their own owner record. Mask those bodies
     // exactly as field parsing does, retaining newlines for source locations.
@@ -2023,7 +2023,11 @@ function parseMethodDeclarations(body, source, baseLine = 1)
         // The body can also open and close on the declaration's own line, `virtual void OnShutdown() {}` or
         // `int GetStateValue() const { return ...; }` (BlueAsyncRes.h:123, AudManager.h:99), which ends in `}`.
         const sameLineBody = !line.endsWith(";") && line.endsWith("}") ? sameLineBodyStart(line) : -1;
-        const inlineBody = line.endsWith("{") || next.startsWith("{") || sameLineBody !== -1;
+        // A constructor names the class and has no return type; its body may follow an initialiser list
+        // (Tr2DebugColor( uint32_t color ) / :m_color( color ), ..., ITr2DebugRenderer2.h:58-64).
+        const ownName = line.slice(0, line.indexOf("(")).trim();
+        const constructor = className !== null && (ownName === className || ownName === `~${className}`);
+        const inlineBody = line.endsWith("{") || next.startsWith("{") || sameLineBody !== -1 || (constructor && next.startsWith(":"));
 
         if (!line.endsWith(";") && !inlineBody) continue;
 
@@ -2036,7 +2040,7 @@ function parseMethodDeclarations(body, source, baseLine = 1)
             // An access specifier (`public:`) also ends in a colon, and is no initialiser list.
             const previous = (lines[start - 1] ?? "").trim();
             if (/[,:]$/.test(previous) && !/^(public|protected|private)\s*:$/.test(previous)) continue;
-            if (!/\s/.test(line.slice(0, line.indexOf("(")).trim())) continue;
+            if (!constructor && !/\s/.test(ownName)) continue;
         }
 
         const signature = (sameLineBody === -1 ? line : line.slice(0, sameLineBody)).replace(/\{$/, "").replace(/;$/, "").trim();
@@ -2058,7 +2062,7 @@ function parseMethodDeclarations(body, source, baseLine = 1)
         {
             operatorName = "operator()";
         }
-        if (joined && !/\s/.test(beforeParen) && !beforeParen.startsWith("~")) continue;
+        if (joined && !constructor && !/\s/.test(beforeParen) && !beforeParen.startsWith("~")) continue;
 
         // A FIELD WHOSE DEFAULT IS A CALL IS NOT A METHOD.
         //

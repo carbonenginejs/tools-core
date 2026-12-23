@@ -22,6 +22,11 @@
       "enabled": true
     },
     {
+      "name": "audioInclude",
+      "root": "audio/include",
+      "enabled": true
+    },
+    {
       "name": "carbonResources",
       "root": "resources",
       "enabled": true
