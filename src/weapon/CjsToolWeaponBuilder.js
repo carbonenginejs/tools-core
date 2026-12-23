@@ -51,7 +51,21 @@ export class CjsToolWeaponBuilder
 
     static schema = "carbonenginejs.weaponLibrary";
 
-    /** Builds one deterministic weapon library from exact-build SDE tables. */
+    /**
+     * Builds one deterministic weapon library from exact-build SDE tables.
+     *
+     * @param {object} [options={}] Build inputs.
+     * @param {object} [options.tables] Loaded SDE tables by name (`graphics`, `groups`, `marketGroups`, `typeDogma`,
+     * `types`); the options themselves when absent.
+     * @param {string} options.sourceTarget Target the tables come from.
+     * @param {string} options.sourceGame Game the tables come from.
+     * @param {string} options.sourceProvider Provider the tables come from.
+     * @param {string|number} options.sourceBuild Exact numeric build the tables come from.
+     * @returns {object} The key-sorted `carbonenginejs.weaponLibrary` document.
+     * @throws {TypeError} When a table, a value or the source identity is invalid.
+     * @throws {Error} When a weapon has no charge groups or compatible ammunition, a graphic or market group is
+     * inconsistent, or a join is missing a record.
+     */
     static build(options = {})
     {
         const tables = options.tables ?? options;
