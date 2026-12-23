@@ -31,6 +31,8 @@
 import { Payload } from "../dogma/CjsToolDogma.js";
 import { ResolveName } from "../dogma/CjsToolDogma.js";
 
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+
 /** Tables this service reads. */
 export const SKILLS_TABLES = Object.freeze([ "types", "typeDogma", "dogmaAttributes", "masteries", "certificates" ]);
 
@@ -70,6 +72,8 @@ export class CjsToolSkills
     /**
      * Initializes lazy skill-attribute and unlock indexes over one exact-build
      * source.
+     *
+     * @param {CjsToolSdeSource} source The open exact-build SDE source to read.
      */
     constructor(source)
     {
@@ -78,7 +82,11 @@ export class CjsToolSkills
         this.#unlocks = null;
     }
 
-    /** Target, provider and the exact numeric build this answer came from. */
+    /**
+     * Target, provider and the exact numeric build this answer came from.
+     *
+     * @returns {{target: string, provider: string, build: string}} The source's identity.
+     */
     Identity()
     {
         return {
@@ -93,6 +101,13 @@ export class CjsToolSkills
      *
      * Returns null when the type does not exist, so the route can answer 404
      * rather than "requires nothing", which is a real answer for many types.
+     *
+     * @param {number|string} typeID The type whose requirements are read.
+     * @param {object} [options={}] Answer options.
+     * @param {string|null} [options.language=null] Language to prefer for names.
+     * @returns {Promise<object|null>} The identity, the type's ID and name, the
+     *   `required` direct list, the `closure` ordered shallowest first, and its
+     *   `masteries`; null when the type does not exist.
      */
     async Requirements(typeID, options = {})
     {
@@ -270,6 +285,14 @@ export class CjsToolSkills
      * level any path demands. That is what a training plan and a skill-point
      * total need, and rendering it would silently drop the repeats the panel is
      * made of.
+     *
+     * @param {Array<{typeID: number, name: object|null, level: number|null}>} nodes
+     *   The skills at this depth.
+     * @param {string|null} language Language to prefer for names.
+     * @param {number} depth The indent of `nodes`; nothing is expanded at
+     *   `MAX_DEPTH` or deeper.
+     * @returns {Promise<Array<{typeID: number, name: object|null, level: number|null, depth: number}>>}
+     *   One line per edge, each followed by its own prerequisites.
      */
     async #Outline(nodes, language, depth)
     {
@@ -299,6 +322,13 @@ export class CjsToolSkills
      * service holds an index at all - the SDE has no such direction. Unpublished
      * types are left out of it, so a retired duplicate never appears as
      * something a skill opens up.
+     *
+     * @param {number|string} typeID The skill's type ID.
+     * @param {object} [options={}] Answer options.
+     * @param {string|null} [options.language=null] Language to prefer for names.
+     * @returns {Promise<object|null>} The identity, the skill's ID and name, its
+     *   `rank`, `primaryAttribute` and `secondaryAttribute`, its `required` skills,
+     *   and the published types it `unlocks`; null when the type does not exist.
      */
     async Skill(typeID, options = {})
     {
@@ -341,7 +371,16 @@ export class CjsToolSkills
         };
     }
 
-    /** The requirements written on one type, in slot order. */
+    /**
+     * The requirements written on one type, in slot order.
+     *
+     * A requirement with no level attribute is reported at level 1.
+     *
+     * @param {number} typeID The type whose `requiredSkill` pairs are read.
+     * @param {string|null} language Language to prefer for names.
+     * @returns {Promise<Array<{typeID: number, name: object|null, level: number}>>}
+     *   One entry per filled slot.
+     */
     async #Direct(typeID, language)
     {
         const values = await this.#Values(typeID);
@@ -380,6 +419,12 @@ export class CjsToolSkills
      * Breadth-first, with a depth cap standing in for a cycle check: the SDE
      * should not contain one, and an unbounded walk on data that did would hang
      * the request rather than answer it.
+     *
+     * @param {Array<{typeID: number, name: object|null, level: number}>} direct The
+     *   type's direct requirements, at depth 0.
+     * @param {string|null} language Language to prefer for names.
+     * @returns {Promise<Array<{typeID: number, name: object|null, level: number, depth: number}>>}
+     *   One entry per skill, at its shallowest depth.
      */
     async #Closure(direct, language)
     {
@@ -419,7 +464,14 @@ export class CjsToolSkills
         return [ ...found.values() ];
     }
 
-    /** The mastery certificates for a type, by level. */
+    /**
+     * The mastery certificates for a type, by level.
+     *
+     * @param {number} typeID The type whose `masteries` row is read.
+     * @param {string|null} language Language to prefer for certificate names.
+     * @returns {Promise<Array<{level: number, certificates: Array<{certificateID: number, name: object|null}>}>>}
+     *   The levels in ascending order; empty when the type has no masteries.
+     */
     async #Masteries(typeID, language)
     {
         const row = await this.#Row("masteries", typeID);
@@ -456,6 +508,9 @@ export class CjsToolSkills
      * A whole pass over `typeDogma` - 26828 rows on one reference build -
      * because the SDE publishes only the forward direction. Held afterwards, since the
      * question "what does this skill let me use" is asked far more than once.
+     *
+     * @returns {Promise<Map<number, Array<{typeID: number, level: number}>>>} The
+     *   requiring types and the level each needs, by skill type ID.
      */
     async #Unlocks()
     {
@@ -504,7 +559,13 @@ export class CjsToolSkills
         return unlocks;
     }
 
-    /** Published attribute values for one type, by attribute ID. */
+    /**
+     * Published attribute values for one type, by attribute ID.
+     *
+     * @param {number|string} typeID The type whose `typeDogma` row is read.
+     * @returns {Promise<Map<number, number>>} Value by attribute ID; empty when the
+     *   type has no dogma row.
+     */
     async #Values(typeID)
     {
         const dogma = await this.#Row("typeDogma", typeID);
@@ -518,7 +579,14 @@ export class CjsToolSkills
         return values;
     }
 
-    /** The attribute catalog, by name. */
+    /**
+     * The attribute catalog, by name.
+     *
+     * Read once and held.
+     *
+     * @returns {Promise<{byName: Map<string, {attributeID: number, name: string}>}>}
+     *   Each attribute's ID by code name.
+     */
     async #Attributes()
     {
         if (this.#attributes) return this.#attributes;
@@ -548,7 +616,13 @@ export class CjsToolSkills
         return this.#attributes;
     }
 
-    /** Reads one SDE table row and unwraps its payload envelope. */
+    /**
+     * Reads one SDE table row and unwraps its payload envelope.
+     *
+     * @param {string} table The SDE table name.
+     * @param {number|string} id The record key.
+     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     */
     async #Row(table, id)
     {
         const record = await this.#source.Table(table).Get(String(id));
