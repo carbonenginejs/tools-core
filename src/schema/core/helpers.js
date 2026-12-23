@@ -14,6 +14,8 @@ import {
     resolveSchemaClassPurpose
 } from "./schemaClassPurposes.js";
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 export const OUTPUT_JSON = "json";
 export const OUTPUT_RAW = "raw";
 
@@ -231,7 +233,7 @@ export function validateClassKey(classKeys, key, readerName)
  *
  * @param {readonly string[]} classKeys Class tags the registry accepts.
  * @param {string} type Class tag to check.
- * @param {*} Class Value registered for the tag; it must be a constructor.
+ * @param {unknown} Class Value registered for the tag; it must be a constructor.
  * @param {string} readerName Reader name, used in the error message.
  * @throws {Error} When the tag is not in `classKeys`.
  * @throws {TypeError} When `Class` is not a function.
@@ -3450,9 +3452,9 @@ function blackDefinitionDate(value)
  * Recursively converts typed arrays and object graphs to JSON-compatible data
  * while rejecting cycles. An object with `toJSON` is converted through it.
  *
- * @param {*} value Value to convert; primitives are returned unchanged.
+ * @param {unknown} value Value to convert; primitives are returned unchanged.
  * @param {WeakSet<object>} [seen=new WeakSet()] Objects on the current path, used to detect cycles.
- * @returns {*} The JSON-compatible copy.
+ * @returns {JsonValue} The JSON-compatible copy.
  * @throws {TypeError} When the graph is circular.
  */
 export function toJsonValue(value, seen = new WeakSet())
