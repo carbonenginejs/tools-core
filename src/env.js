@@ -33,11 +33,16 @@ let loaded = false;
 /**
  * Loads `.env`, at most once per process.
  *
- * @param {String} [file] - an explicit env file, which is read instead
- * @param {Object} [options]
- * @param {String} [options.cwd] - working directory, for tests
- * @param {Boolean} [options.force] - reload even if already loaded, for tests
- * @returns {Array<String>} the files actually read
+ * Without an explicit file it reads `.env` in the working directory, then
+ * `.env` in the package root. Variables already set in the environment are
+ * kept. A missing file is skipped silently; any other read failure writes
+ * one line to stderr and the file is skipped.
+ *
+ * @param {string} [file] - an explicit env file, which is read instead
+ * @param {object} [options={}] - test overrides
+ * @param {string} [options.cwd] - working directory, for tests
+ * @param {boolean} [options.force] - reload even if already loaded, for tests
+ * @returns {Array<string>} the files actually read; empty when already loaded
  */
 export function LoadToolEnv(file, options = {})
 {
@@ -59,7 +64,12 @@ export function LoadToolEnv(file, options = {})
     return read;
 }
 
-/** Resets the once-per-process guard. Tests only. */
+/**
+ * Resets the once-per-process guard. Tests only.
+ *
+ * The next `LoadToolEnv` call reads its files again. Variables it already
+ * loaded stay in `process.env`.
+ */
 export function ResetToolEnv()
 {
     loaded = false;
