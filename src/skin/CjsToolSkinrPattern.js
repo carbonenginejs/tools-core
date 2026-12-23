@@ -43,11 +43,20 @@ export class CjsToolSkinrPattern
     static EMPTY_TEXTURE_RES_FILE_PATH = "res:/texture/global/black.dds";
 
     /**
-     * @param {Object} options
-     * @param {Object} options.library - a built SKINR library
-     * @param {Object} options.skin - the SKINR skin payload
-     * @param {String} options.dna - the hull's resolved SOF DNA (hull:faction:race)
-     * @returns {{name:String|null, dna:String, pattern:Object|null, factionID:Number|null}}
+     * Builds the SOF pattern and the extended DNA for one SKINR skin on its
+     * hull. The DNA gains the nanocoating materials, and a pattern section when
+     * the skin carries pattern components.
+     *
+     * @param {object} [options={}] Generation inputs.
+     * @param {object} options.library - a built SKINR library
+     * @param {object} options.skin - the SKINR skin payload
+     * @param {string} options.dna - the hull's resolved SOF DNA (hull:faction:race)
+     * @returns {{name:string|null, dna:string, pattern:object|null, factionID:number|null}} The skin name, the
+     *   extended DNA, the EveSOFDataPattern-shaped pattern, and the hull's faction.
+     * @throws {TypeError} When the library or DNA is missing, or the payload lacks `ship_type_id`, `id` or
+     *   `layout.slots`.
+     * @throws {Error} When a slot name or component the payload names is not in the library, or its blend mode or
+     *   a projection label is unsupported.
      */
     static generate({ library, skin, dna } = {})
     {

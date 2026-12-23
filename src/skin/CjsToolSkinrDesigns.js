@@ -62,8 +62,9 @@ export class CjsToolSkinrDesigns
      * does not identify the reader — so a cached copy is safe to serve to
      * anyone. It is also effectively immutable: twelve months of client cache.
      *
-     * @param {String} skinrId
-     * @returns {Promise<Object>} the normalized design
+     * @param {string} skinrId SKINR design id.
+     * @returns {Promise<object>} the normalized design
+     * @throws {TypeError} When the id is empty.
      */
     async GetSkinr(skinrId)
     {
@@ -83,8 +84,9 @@ export class CjsToolSkinrDesigns
      * So the normalized form is a *reading*, and this is the evidence. Anything
      * that stores a design stores this, and normalizes on the way out.
      *
-     * @param {String} skinrId
-     * @returns {Promise<Object>} the raw ESI design
+     * @param {string} skinrId SKINR design id; trimmed.
+     * @returns {Promise<object>} the raw ESI design
+     * @throws {TypeError} When the id is empty.
      */
     async FetchSkinrPayload(skinrId)
     {
@@ -101,11 +103,13 @@ export class CjsToolSkinrDesigns
      * `after` and `before` are mutually exclusive, and the cursor strings are
      * opaque — pass back exactly what was returned. `"0"` starts at an end.
      *
-     * @param {Object} [options]
-     * @param {String} [options.after]
-     * @param {String} [options.before]
-     * @param {Number} [options.limit] - 10..100, ESI defaults to 10
-     * @returns {Promise<{ listings: Array<Object>, cursor: { after: ?String, before: ?String } }>}
+     * @param {object} [options={}] Paging options.
+     * @param {string} [options.after] Cursor to read the listings newer than.
+     * @param {string} [options.before] Cursor to read the listings older than.
+     * @param {number} [options.limit] - 10..100, ESI defaults to 10
+     * @returns {Promise<{ listings: Array<object>, cursor: { after: ?string, before: ?string } }>} The normalized
+     *   listings and the page's cursors.
+     * @throws {TypeError} When both `after` and `before` are given.
      */
     async ListParagonHub({ after, before, limit } = {})
     {
@@ -147,11 +151,12 @@ export class CjsToolSkinrDesigns
      * one already seen — a cursor that does not advance would otherwise loop
      * forever against a service that is misbehaving.
      *
-     * @param {Object} [options]
-     * @param {Number} [options.limit=100] - page size; the maximum by default
-     * @param {String} [options.before] - resume point, from a stored page cursor
-     * @param {Number} [options.maxPages=1000]
-     * @returns {AsyncGenerator<{ listings: Array<Object>, cursor: Object }>}
+     * @param {object} [options={}] Walk options.
+     * @param {number} [options.limit=100] - page size; the maximum by default
+     * @param {?string} [options.before=null] - resume point, from a stored page cursor
+     * @param {number} [options.maxPages=1000] Most pages to read.
+     * @returns {AsyncGenerator<{ listings: Array<object>, cursor: object }>} Each page, as `ListParagonHub` returns
+     *   it.
      */
     async *WalkParagonHub({ limit = 100, before = null, maxPages = 1000 } = {})
     {
@@ -185,9 +190,9 @@ export class CjsToolSkinrDesigns
      * Deduplicated, because one design is commonly listed by several sellers and
      * fetching it twice spends budget for nothing.
      *
-     * @param {Array<Object>} listings
-     * @param {Set<String>} [into]
-     * @returns {Set<String>}
+     * @param {?Array<object>} listings Normalized listings.
+     * @param {Set<string>} [into=new Set()] Set the ids are added to.
+     * @returns {Set<string>} The `into` set.
      */
     static collectSkinrIds(listings, into = new Set())
     {
@@ -338,9 +343,11 @@ export class CjsToolSkinrDesigns
     }
 
     /**
-     * Clamps a page size into the range the service accepts.
-     * @param {Number} limit
-     * @returns {Number}
+     * Clamps a page size into the range the service accepts. A value that is
+     * not a finite number gives the service default of 10.
+     *
+     * @param {number|string} limit Requested page size.
+     * @returns {number} An integer from 10 to 100.
      */
     static normalizeLimit(limit)
     {

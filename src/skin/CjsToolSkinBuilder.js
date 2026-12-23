@@ -31,6 +31,17 @@ export class CjsToolSkinBuilder
     /**
      * Normalizes SKIN tables and derives deterministic material, license, and
      * type cross-indexes.
+     *
+     * @param {object} [options={}] Build inputs.
+     * @param {object} [options.tables] Loaded SDE tables by name (`skins`, `skinMaterials`, `skinLicenses`,
+     * `graphicMaterialSets`, `types`); the options themselves when absent.
+     * @param {string} options.sourceTarget Target the tables come from.
+     * @param {string} options.sourceGame Game the tables come from.
+     * @param {string} options.sourceProvider Provider the tables come from.
+     * @param {string|number} options.sourceBuild Exact numeric build the tables come from.
+     * @returns {object} The key-sorted `carbonenginejs.skinLibrary` document.
+     * @throws {TypeError} When a table, a record identity or the source identity is invalid.
+     * @throws {Error} When a skin names a missing material, or a material a missing material set.
      */
     static build(options = {})
     {

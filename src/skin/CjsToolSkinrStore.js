@@ -65,7 +65,11 @@ export class CjsToolSkinrStore
 
     /**
      * Binds a SQLite database path and installs deterministic seeded shuffling
-     * for paged listings.
+     * for paged listings. `open` is the usual way in; it also migrates the
+     * schema.
+     *
+     * @param {object} database An open better-sqlite3 handle.
+     * @param {string} filePath Path of the database file.
      */
     constructor(database, filePath)
     {
@@ -91,6 +95,9 @@ export class CjsToolSkinrStore
      *
      * Named rather than derived per caller: a store that two components address
      * differently is two stores, and the second one is always the empty one.
+     *
+     * @param {string} [dataRoot] Durable data root; the default root when absent.
+     * @returns {string} Path of the store's SQLite file under that root.
      */
     static file(dataRoot)
     {
@@ -103,10 +110,12 @@ export class CjsToolSkinrStore
      * Absent is the ordinary first state and not an error: nothing has been
      * harvested yet.
      *
-     * @param {Object} [options]
-     * @param {String} [options.dataRoot] - durable root, for tests and users
-     * @param {String} [options.file] - an exact path, which wins
-     * @param {String} [options.target] - refused unless it is eve
+     * @param {object} [options={}] Where the store lives.
+     * @param {string} [options.dataRoot] - durable root, for tests and users
+     * @param {string} [options.file] - an exact path, which wins
+     * @param {string} [options.target="eve"] - refused unless it is eve
+     * @returns {CjsToolSkinrStore} The open, migrated store.
+     * @throws {TypeError} When the target is not `eve`, or the file is a database of another schema.
      */
     static open(options = {})
     {
@@ -166,8 +175,9 @@ export class CjsToolSkinrStore
      * about our copy, and the newer read is the better evidence. `first_seen`
      * survives, because that one is ours to remember.
      *
-     * @param {Object} payload - the design exactly as ESI sent it
-     * @param {String} observedAt - ISO 8601, from the caller's clock
+     * @param {object} payload - the design exactly as ESI sent it
+     * @param {string} observedAt - ISO 8601, from the caller's clock
+     * @throws {TypeError} When the design has no id, or the timestamp is empty.
      */
     PutDesign(payload, observedAt)
     {
@@ -196,7 +206,13 @@ export class CjsToolSkinrStore
         );
     }
 
-    /** One stored design, normalized, or null when it has never been harvested. */
+    /**
+     * One stored design, normalized, or null when it has never been harvested.
+     *
+     * @param {string} skinrId SKINR design id.
+     * @returns {?object} The normalized design with its `firstSeen` and `lastSeen` timestamps, or null.
+     * @throws {TypeError} When the id is empty.
+     */
     GetDesign(skinrId)
     {
         const row = this.#Design(skinrId);
@@ -215,6 +231,10 @@ export class CjsToolSkinrStore
      *
      * This is what the pattern generator and the custom-mask reader take. A
      * caller rendering a design wants this one, not `GetDesign`.
+     *
+     * @param {string} skinrId SKINR design id.
+     * @returns {?object} The raw ESI design, or null when it has never been harvested.
+     * @throws {TypeError} When the id is empty.
      */
     GetDesignPayload(skinrId)
     {
@@ -223,7 +243,12 @@ export class CjsToolSkinrStore
         return row ? JSON.parse(row.payload) : null;
     }
 
-    /** Every design harvested for one hull, newest observation first. */
+    /**
+     * Every design harvested for one hull, newest observation first.
+     *
+     * @param {number|string} shipTypeId Hull type id.
+     * @returns {object[]} The normalized designs.
+     */
     ListDesignsForShip(shipTypeId)
     {
         return this.#database
@@ -235,6 +260,11 @@ export class CjsToolSkinrStore
     /**
      * Reads one persisted design payload with its first and last observation
      * timestamps.
+     *
+     * @param {string} skinrId SKINR design id.
+     * @returns {{payload: string, first_seen: string, last_seen: string}|undefined} The stored row, or undefined
+     * when there is none.
+     * @throws {TypeError} When the id is empty.
      */
     #Design(skinrId)
     {
@@ -251,9 +281,10 @@ export class CjsToolSkinrStore
      * change or a sell-out is visible at all. Re-recording the same listing at
      * the same instant is idempotent, so a retried page does not double-count.
      *
-     * @param {Array<Object>} listings - normalized listings
-     * @param {String} observedAt - ISO 8601, one value for the whole page
-     * @returns {Number} rows appended
+     * @param {Array<object>} listings - normalized listings
+     * @param {string} observedAt - ISO 8601, one value for the whole page
+     * @returns {number} rows appended
+     * @throws {TypeError} When the timestamp is empty.
      */
     AppendListings(listings, observedAt)
     {
@@ -319,6 +350,11 @@ export class CjsToolSkinrStore
      * up to date - would need the harvest to know which listings *stopped*
      * appearing, and a page that was never fetched is indistinguishable from a
      * listing that was removed.
+     *
+     * @param {object} [options={}] Listing options.
+     * @param {?string} [options.skinrId=null] Only listings for this design; all when null.
+     * @param {number} [options.limit=100] Most listings to return, up to 1000.
+     * @returns {object[]} The stored listings, newest observation first, each with its `observedAt`.
      */
     ListLatestListings({ skinrId = null, limit = 100 } = {})
     {
@@ -346,17 +382,19 @@ export class CjsToolSkinrStore
      * an exchange rate inside a sort order. A caller wanting one list sorted by
      * value asks for a currency, or converts.
      *
-     * @param {Object} [options]
-     * @param {Number} [options.limit=60]
-     * @param {Number} [options.offset=0]
-     * @param {Number} [options.shipTypeId] - one hull
-     * @param {Number} [options.tier] - exact tier level
-     * @param {String} [options.currency] - "isk" or "plex"
-     * @param {String} [options.state] - listing state, e.g. "listed"
-     * @param {Number} [options.creatorId]
-     * @param {String} [options.search] - matches design name or line
-     * @param {String} [options.sort] - recent | price | tier | name
-     * @returns {{ total: Number, cards: Array<Object> }}
+     * @param {object} [options={}] Filter, sort and paging options.
+     * @param {number} [options.limit=60] Most cards to return, up to 1000.
+     * @param {number} [options.offset=0] Cards to skip.
+     * @param {number} [options.shipTypeId] - one hull
+     * @param {number} [options.tier] - exact tier level
+     * @param {string} [options.currency] - "isk" or "plex"
+     * @param {string} [options.state] - listing state, e.g. "listed"
+     * @param {number} [options.creatorId] Only designs by this creator.
+     * @param {string} [options.search] - matches design name or line
+     * @param {string} [options.sort] - recent | price | tier | name
+     * @param {string} [options.direction] `asc` or `desc`; each sort key's natural direction when absent.
+     * @param {number} [options.seed] Shuffle seed for the `random` sort; a paging caller sends the same one.
+     * @returns {{ total: number, cards: Array<object> }} The matching listing count and one page of cards.
      */
     ListCards(options = {})
     {
@@ -480,7 +518,13 @@ export class CjsToolSkinrStore
         };
     }
 
-    /** The values a filter panel can offer, measured rather than assumed. */
+    /**
+     * The values a filter panel can offer, measured rather than assumed.
+     *
+     * @returns {{tiers: Array<{tier: number, n: number}>, hulls: Array<{shipTypeId: number, n: number}>,
+     * currencies: Array<{currency: string, n: number}>, states: Array<{state: string, n: number}>}} Each value
+     * with how many designs or listings carry it.
+     */
     Facets()
     {
         return {
@@ -506,6 +550,10 @@ export class CjsToolSkinrStore
     /**
      * One listing as it stands, or null: the store keeps one row per listing,
      * so the answer is its current record.
+     *
+     * @param {string} listingId Listing id.
+     * @returns {?object} The stored listing with its `observedAt`, or null.
+     * @throws {TypeError} When the id is empty.
      */
     GetListing(listingId)
     {
@@ -522,9 +570,9 @@ export class CjsToolSkinrStore
      * Both sides, because they are different people about one listing in seven:
      * a design's creator made it, a listing's seller is offering it.
      *
-     * @param {Object} [options]
-     * @param {Boolean} [options.missingOnly] - only ids with no name yet
-     * @returns {Array<Number>}
+     * @param {object} [options={}] Selection options.
+     * @param {boolean} [options.missingOnly=false] - only ids with no name yet
+     * @returns {Array<number>} Distinct positive character ids, ascending.
      */
     CharacterIds({ missingOnly = false } = {})
     {
@@ -548,7 +596,8 @@ export class CjsToolSkinrStore
      * yesterday has a different answer today. Storing when it was true is what
      * lets a later reader tell a fresh answer from a stale one.
      *
-     * @param {Object} identity - as `CjsToolPublicIdentity` returns
+     * @param {object} identity - as `CjsToolPublicIdentity` returns
+     * @returns {boolean} True when the identity was stored; false when it has no character id or name.
      */
     PutCharacter(identity)
     {
@@ -576,8 +625,8 @@ export class CjsToolSkinrStore
     /**
      * The names for a set of ids, for a caller drawing rows.
      *
-     * @param {Array<Number>} ids
-     * @returns {Map<Number, Object>}
+     * @param {Array<number|string>} [ids=[]] Character ids; ones that are not numbers are skipped.
+     * @returns {Map<number, object>} `{ characterId, name, corporation, alliance, observedAt }` for each stored id.
      */
     Characters(ids = [])
     {
@@ -599,7 +648,12 @@ export class CjsToolSkinrStore
         } ]));
     }
 
-    /** What is in the store, for a caller reporting harvest progress. */
+    /**
+     * What is in the store, for a caller reporting harvest progress.
+     *
+     * @returns {{schema: string, version: number, target: string, file: string, designs: number, listings: number,
+     * lastObservedAt: ?string}} The store identity and its design and listing counts.
+     */
     Describe()
     {
         const counts = this.#database.prepare(
@@ -617,7 +671,10 @@ export class CjsToolSkinrStore
         };
     }
 
-    /** Closes the underlying SQLite connection and releases its file handles. */
+    /**
+     * Closes the underlying SQLite connection and releases its file handles.
+     * The store cannot be used afterwards.
+     */
     Close()
     {
         this.#database.close();
@@ -728,7 +785,7 @@ export class CjsToolSkinrStore
      * to do after this and wrong to do while a service is starting - see the
      * note in Describe about what the file will still weigh until then.
      *
-     * @returns {Number} listings carried over
+     * @returns {number} listings carried over
      */
     #CollapseObservations()
     {

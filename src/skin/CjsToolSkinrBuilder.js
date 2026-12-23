@@ -67,6 +67,18 @@ export class CjsToolSkinrBuilder
     /**
      * Normalizes SKINR components, slots, tiers, and authored faction
      * material-layer mappings.
+     *
+     * @param {object} [options={}] Build inputs.
+     * @param {object} [options.tables] Loaded SDE tables by name, those `CJS_SKINR_TABLES` lists; the options
+     * themselves when absent.
+     * @param {string} options.sourceTarget Target the tables come from.
+     * @param {string} options.sourceGame Game the tables come from.
+     * @param {string} options.sourceProvider Provider the tables come from.
+     * @param {string|number} options.sourceBuild Exact numeric build the tables come from.
+     * @returns {object} The key-sorted `carbonenginejs.skinrLibrary` document.
+     * @throws {TypeError} When a table, a record identity or the source identity is invalid.
+     * @throws {Error} When a cross-reference names a missing record, a ship matches no slot configuration, a
+     * faction slot mapping is not one to one, or a projection label is unsupported.
      */
     static build(options = {})
     {
