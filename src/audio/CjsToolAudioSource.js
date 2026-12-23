@@ -34,7 +34,14 @@ export class CjsToolAudioSource
 
     #source = null;
 
-    /** Validates a prepared v2 audio-library document. */
+    /**
+     * Validates a prepared v2 audio-library document: the runtime document
+     * check, then the music graph against the media tables.
+     *
+     * @param {object} library Audio-library document.
+     * @returns {boolean} Always true; an invalid document throws.
+     * @throws {TypeError} When the document is not a valid schema-v2 audio library.
+     */
     static validateLibrary(library)
     {
         validateAudioLibraryDocument(library);
@@ -45,6 +52,17 @@ export class CjsToolAudioSource
     /**
      * Creates a media source over one audio library's data (`CjsAudioLibrary.GetData`) and an indexed source; the
      * source keeps its own library built from that data.
+     *
+     * @param {object} [options={}] Source inputs.
+     * @param {object} options.library Audio-library document.
+     * @param {object} options.source Indexed byte source with `Fetch(path)` or `FetchAudio(path, record)`.
+     * @param {?string} [options.defaultLanguage=null] Preferred language; the library's event-media language
+     * when null.
+     * @param {?object} [options.music=null] Music source with playlist and song reads, such as
+     * `CjsToolMusicSource`, exposed beside the library.
+     * @throws {TypeError} When the library is invalid, `source` cannot fetch, or `music` lacks playlist and song
+     * reads.
+     * @throws {Error} When the library's target, game, provider or build differs from the source's.
      */
     constructor({
         library,
@@ -106,7 +124,21 @@ export class CjsToolAudioSource
         Object.freeze(this);
     }
 
-    /** Resolves one canonical media ID without reading its source bytes. */
+    /**
+     * Resolves one canonical media ID without reading its source bytes. Loose
+     * and embedded candidates are ranked by accepted media type, then
+     * language, then source, and the best is selected.
+     *
+     * @param {string|number} mediaID Canonical positive decimal media ID.
+     * @param {object} [options={}] Acceptance options.
+     * @param {string[]} [options.mediaTypes=[]] Accepted media types, in preference order; empty accepts any.
+     * @param {string[]} [options.languages=[]] Accepted languages, in preference order; empty prefers the
+     * default language.
+     * @returns {Readonly<object>} The selection, which `Read` accepts.
+     * @throws {TypeError} When the ID, a media type or a language is invalid.
+     * @throws {Error} When the ID is unknown (`statusCode` 404) or has no acceptable representation
+     * (`statusCode` 406).
+     */
     ResolveMediaByID(mediaID, { mediaTypes = [], languages = [] } = {})
     {
         const id = NormalizeMediaID(mediaID);
@@ -158,7 +190,18 @@ export class CjsToolAudioSource
         });
     }
 
-    /** Resolves one exact registered audio path without selecting a variant. */
+    /**
+     * Resolves one exact registered audio path without selecting a variant.
+     * The path is matched case-insensitively.
+     *
+     * @param {string} audioPath Registered source path.
+     * @param {object} [options={}] Acceptance options.
+     * @param {string[]} [options.mediaTypes=[]] Accepted media types; empty accepts any.
+     * @returns {Readonly<object>} The selection, which `Read` accepts.
+     * @throws {TypeError} When the path is empty or holds traversal, or a media type is invalid.
+     * @throws {Error} When the path is not registered (`statusCode` 404) or its media type is not accepted
+     * (`statusCode` 406).
+     */
     ResolveMediaByPath(audioPath, { mediaTypes = [] } = {})
     {
         const normalized = NormalizeAudioPath(audioPath);
@@ -186,7 +229,11 @@ export class CjsToolAudioSource
         });
     }
 
-    /** Lists the exact registered source paths without reading their bytes. */
+    /**
+     * Lists the exact registered source paths without reading their bytes.
+     *
+     * @returns {readonly string[]} Distinct source paths, sorted.
+     */
     ListSourcePaths()
     {
         return Object.freeze(
@@ -196,7 +243,22 @@ export class CjsToolAudioSource
         );
     }
 
-    /** Reads a complete or partial logical selection as detached bytes. */
+    /**
+     * Reads a complete or partial logical selection as detached bytes. A value
+     * that is not one of this source's selections is read whole as an exact
+     * record.
+     *
+     * @param {object} selection Selection from `ResolveMediaByID` or `ResolveMediaByPath`, or an exact record.
+     * @param {object} [range={}] Byte range within the media.
+     * @param {number} [range.offset=0] First byte to read.
+     * @param {?number} [range.byteLength=null] Bytes to read; the rest of the media when null.
+     * @returns {Promise<Readonly<object>>} The bytes as an `ArrayBuffer` with their media identity, range,
+     * `totalByteLength`, `complete` flag and ETag.
+     * @throws {TypeError} When a range value is not a non-negative integer, or an exact record has no path.
+     * @throws {RangeError} When the range runs past the media.
+     * @throws {Error} When the source is unavailable or its window is short (`statusCode` 503), or the fetch fails
+     * with its own status.
+     */
     async Read(selection, { offset = 0, byteLength = null } = {})
     {
         const descriptor = this.#selections.get(selection);
@@ -273,6 +335,15 @@ export class CjsToolAudioSource
      *
      * The backing exact-build cache is a whole-file store, so this reads the
      * cached file and returns only the requested detached window.
+     *
+     * @param {object} record Exact source record with `resPath`, `logicalPath` or `path`.
+     * @param {object} [range={}] Byte range within the file.
+     * @param {number} [range.offset=0] First byte to read.
+     * @param {?number} [range.byteLength] Bytes to read; the rest of the file when absent.
+     * @returns {Promise<Readonly<{bytes: ArrayBuffer, mediaType: string, complete: boolean, path: string,
+     * offset: number, byteLength: number, totalByteLength: number}>>} The window and its position in the file.
+     * @throws {TypeError} When the record is not an object or has no path, or a range value is invalid.
+     * @throws {RangeError} When the range runs past the file.
      */
     async ReadRange(record, { offset = 0, byteLength } = {})
     {
@@ -298,7 +369,17 @@ export class CjsToolAudioSource
         });
     }
 
-    /** Creates one immutable, source-owned media read selection. */
+    /**
+     * Creates one immutable, source-owned media read selection and remembers
+     * the descriptor behind it for `Read`.
+     *
+     * @param {object} descriptor Indexed media descriptor.
+     * @param {object} identity Public identity of the selection.
+     * @param {string} identity.mediaID Media ID the selection answers.
+     * @param {?string} identity.path Registered path, or null when selected by media ID.
+     * @returns {Readonly<{mediaID: string, sourceID: string, path: ?string, mediaType: string, language: string,
+     * totalByteLength: ?number, acceptRanges: boolean, etag: string}>} The selection.
+     */
     #CreateSelection(descriptor, { mediaID, path })
     {
         const selection = Object.freeze({
@@ -317,7 +398,14 @@ export class CjsToolAudioSource
         return selection;
     }
 
-    /** Reads one validated exact record through its indexed source path. */
+    /**
+     * Reads one validated exact record through its indexed source path, whole.
+     *
+     * @param {object} record Exact source record with `resPath`, `logicalPath` or `path`.
+     * @returns {Promise<Readonly<{bytes: ArrayBuffer, mediaType: string, complete: boolean, path: string}>>} The
+     * file bytes, the record's media type (opaque when it has none) and its path.
+     * @throws {TypeError} When the record is not an object or has no path.
+     */
     async #ReadExactRecord(record)
     {
         if (!record || typeof record !== "object" || Array.isArray(record))

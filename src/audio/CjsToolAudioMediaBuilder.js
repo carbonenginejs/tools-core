@@ -26,7 +26,14 @@ export class CjsToolAudioMediaBuilder
 
     #indexes = null;
 
-    /** Creates a media builder over the shared cache and index authority. */
+    /**
+     * Creates a media builder over the shared cache and index authority.
+     *
+     * @param {object} [options={}] Builder services.
+     * @param {CjsToolCache} options.cache Shared content-addressed cache the WEM payloads are written to.
+     * @param {object} options.indexes Index authority with `InstallGeneratedIndex`, such as `CjsToolIndex`.
+     * @throws {TypeError} When `cache` is not a `CjsToolCache`, or `indexes` cannot install generated indexes.
+     */
     constructor({ cache, indexes } = {})
     {
         if (!(cache instanceof CjsToolCache))
@@ -47,7 +54,26 @@ export class CjsToolAudioMediaBuilder
         Object.freeze(this);
     }
 
-    /** Writes extractable WEM members and returns the augmented library. */
+    /**
+     * Writes extractable WEM members and returns the augmented library. Each
+     * embedded WEM window is cut from its bank, written to the cache, and
+     * listed in the exact-build `audio` generated index group; the library
+     * gains a loose media record per window.
+     *
+     * @param {object} [options={}] Materialization inputs.
+     * @param {string} options.target Target the generated group is installed for.
+     * @param {string} [options.game] Game the target must use.
+     * @param {string} [options.provider] Provider the target must use.
+     * @param {string} options.build Exact build the generated group is installed for.
+     * @param {object} options.library Schema-v2 audio-library document.
+     * @param {Map<string, Uint8Array>} options.bankBytes Bank bytes keyed by `bankID:languageID`.
+     * @returns {Promise<Readonly<{library: object, index: ?object, mediaCount: number, byteLength: number}>>}
+     * The augmented library, the installed group (null when nothing was extractable), and the count and
+     * total size of the written media.
+     * @throws {TypeError} When the library is not schema-v2, `bankBytes` is not a Map, or a record is invalid.
+     * @throws {RangeError} When a media window runs past its bank.
+     * @throws {Error} When a source bank is unavailable or two windows conflict at one path.
+     */
     async Build({
         target,
         game,
@@ -207,7 +233,15 @@ export class CjsToolAudioMediaBuilder
 
     static version = GENERATED_MEDIA_VERSION;
 
-    /** Reports whether a source carries the matching generated group stamp. */
+    /**
+     * Reports whether a source carries the matching generated group stamp: the
+     * same builder version, and the same path, storage address and checksum
+     * for every bank with extractable WEM members.
+     *
+     * @param {object} library Audio-library document.
+     * @param {?object} source Indexed byte source whose `overlays` may hold the generated group.
+     * @returns {boolean} True when the recorded stamp matches the library's banks.
+     */
     static isCurrent(library, source)
     {
         const overlay = source?.overlays?.find(value =>

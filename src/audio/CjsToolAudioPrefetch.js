@@ -9,6 +9,10 @@ export class CjsToolAudioPrefetch
     /**
      * Binds prefetch operations to a facade capable of opening target audio
      * libraries.
+     *
+     * @param {object} [options={}] Prefetch services.
+     * @param {object} options.audio Facade with `OpenTarget(target, build)`, such as `CjsToolAudioRepository`.
+     * @throws {TypeError} When `audio` cannot open target libraries.
      */
     constructor({ audio } = {})
     {
@@ -24,7 +28,17 @@ export class CjsToolAudioPrefetch
         Object.freeze(this);
     }
 
-    /** Resolves all indexed loose-media and bank paths for one exact build. */
+    /**
+     * Resolves all indexed loose-media and bank paths for one exact build.
+     * Only `app:/` and `res:/` paths are kept.
+     *
+     * @param {object} request Prefetch request.
+     * @param {string} request.target Target identifier.
+     * @param {string|number} request.build Exact build, or an alias such as `latest`.
+     * @returns {Promise<string[]>} The indexed source paths.
+     * @throws {TypeError} When the opened source has no `ListSourcePaths`.
+     * @throws {Error} When the library has no indexed source paths.
+     */
     async Resolve({ target, build })
     {
         const source = await this.#audio.OpenTarget(target, build);

@@ -50,6 +50,14 @@ export class CjsToolMusicSource
 
     /**
      * Returns library identity and small playlist summaries with service URLs.
+     * Each summary counts the playlist's songs and how many of them have a
+     * local file.
+     *
+     * @param {object} [options={}] Listing options.
+     * @param {function(string): string} options.urlForPlaylist Builds the service URL for one playlist id.
+     * @returns {Promise<Readonly<{schema: string, schemaVersion: number, name: string, author: string,
+     * version: string, playlists: readonly object[]}>>} The `carbonenginejs.musicService` listing.
+     * @throws {TypeError} When `urlForPlaylist` is not a function.
      */
     async ListPlaylists({ urlForPlaylist } = {})
     {
@@ -83,7 +91,18 @@ export class CjsToolMusicSource
         });
     }
 
-    /** Returns one playlist with per-song availability and service URLs. */
+    /**
+     * Returns one playlist with per-song availability and service URLs.
+     *
+     * @param {string} playlistID Playlist id.
+     * @param {object} [options={}] Listing options.
+     * @param {function(string, string): string} options.urlForSong Builds the service URL for one playlist and
+     * song id.
+     * @returns {Promise<Readonly<{id: string, name: string, author: string, version: string,
+     * songs: readonly object[]}>>} The playlist, each song with `available`, `mediaType`, `byteLength` and `url`.
+     * @throws {TypeError} When `urlForSong` is not a function.
+     * @throws {Error} When the playlist is not in the catalog; the error carries `statusCode` 404.
+     */
     async GetPlaylist(playlistID, { urlForSong } = {})
     {
         RequireUrlFactory(urlForSong, "urlForSong");
@@ -105,6 +124,15 @@ export class CjsToolMusicSource
     /**
      * Returns an installable runtime audio library whose song URLs point
      * at this service. Unavailable songs are omitted by default.
+     *
+     * @param {object} [options={}] Library options.
+     * @param {function(string, string): string} options.urlForSong Builds the service URL for one playlist and
+     * song id.
+     * @param {boolean} [options.includeUnavailable=false] Keep songs with no local file, marked by `available`.
+     * @returns {Promise<Readonly<{schema: string, schemaVersion: number, name: string, author: string,
+     * version: string, playlists: readonly object[]}>>} The `carbonenginejs.musicLibrary` document.
+     * @throws {TypeError} When `urlForSong` is not a function.
+     * @throws {Error} When no playlist keeps a song; the error carries `statusCode` 404.
      */
     async GetLibrary({
         urlForSong,
@@ -165,6 +193,13 @@ export class CjsToolMusicSource
      *
      * A missing catalog member or local file is reported as 404 so HEAD is the
      * availability contract used by browser playlists.
+     *
+     * @param {string} playlistID Playlist id.
+     * @param {string} songID Song id within the playlist.
+     * @returns {Promise<Readonly<{playlistID: string, songID: string, name: string, mediaType: string,
+     * totalByteLength: number, acceptRanges: boolean, etag: string}>>} The selection, which `ReadSong` accepts.
+     * @throws {Error} When the playlist or song is not in the catalog, or its file is missing; the error carries
+     * `statusCode` 404.
      */
     async ResolveSong(playlistID, songID)
     {
@@ -205,7 +240,18 @@ export class CjsToolMusicSource
         return selection;
     }
 
-    /** Reads one complete or ranged song selection as detached bytes. */
+    /**
+     * Reads one complete or ranged song selection as detached bytes.
+     *
+     * @param {object} selection Selection returned by this source's `ResolveSong`.
+     * @param {object} [range={}] Byte range to read.
+     * @param {number} [range.offset=0] First byte to read.
+     * @param {?number} [range.byteLength=null] Bytes to read; the rest of the song when null.
+     * @returns {Promise<Readonly<{bytes: ArrayBuffer, byteLength: number, totalByteLength: number}>>} The bytes
+     * read, their length, and the song's full length.
+     * @throws {TypeError} When the selection did not come from this source.
+     * @throws {RangeError} When the range falls outside the song.
+     */
     async ReadSong(selection, { offset = 0, byteLength = null } = {})
     {
         const descriptor = this.#selections.get(selection);
@@ -238,7 +284,13 @@ export class CjsToolMusicSource
         });
     }
 
-    /** Describes every catalog song with its current local availability. */
+    /**
+     * Describes every catalog song with its current local availability. The
+     * song's `path` and `url` are left out.
+     *
+     * @param {object} playlist Installed catalog playlist.
+     * @returns {Promise<Array<Readonly<object>>>} Song metadata with `available`, `mediaType` and `byteLength`.
+     */
     async #DescribeSongs(playlist)
     {
         return Promise.all(playlist.songs.map(async song =>
@@ -255,7 +307,13 @@ export class CjsToolMusicSource
         }));
     }
 
-    /** Finds one installed playlist or reports a public not-found error. */
+    /**
+     * Finds one installed playlist or reports a public not-found error.
+     *
+     * @param {string} playlistID Playlist id.
+     * @returns {object} The installed catalog playlist.
+     * @throws {Error} When no playlist has the id; the error carries `statusCode` 404.
+     */
     #FindPlaylist(playlistID)
     {
         const id = String(playlistID);
@@ -273,7 +331,16 @@ export class CjsToolMusicSource
         return playlist;
     }
 
-    /** Resolves one song to a canonical file contained by the music root. */
+    /**
+     * Resolves one song to a canonical file contained by the music root: its
+     * explicit relative `path` when that resolves, otherwise the first audio
+     * file named after the song id in the playlist's directory.
+     *
+     * @param {object} playlist Installed catalog playlist.
+     * @param {object} song Catalog song of that playlist.
+     * @returns {Promise<?Readonly<{filePath: string, mediaType: string, byteLength: number, etag: string}>>}
+     * The file and its media type, size and weak ETag, or null when it has no file.
+     */
     async #ResolveDescriptor(playlist, song)
     {
         const root = await RealPath(this.#directory);

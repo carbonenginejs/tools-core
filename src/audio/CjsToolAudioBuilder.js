@@ -20,7 +20,18 @@ const TargetRegistry = new CjsToolTargetRegistry();
 export class CjsToolAudioBuilder extends CjsAudioLibraryBuilder
 {
 
-    /** Builds one target-validated source catalog. */
+    /**
+     * Builds one target-validated source catalog. A source target, game or
+     * provider in the options is resolved to an audio-capable target first.
+     *
+     * @param {object} [options={}] Catalog options, as `CjsAudioLibraryBuilder.build` takes them.
+     * @param {object} [context={}] Target policy.
+     * @param {CjsToolTargetRegistry} [context.targets] Registry that resolves the source target; the default
+     * registry when absent.
+     * @returns {object} The validated audio-library document.
+     * @throws {TypeError} When a source target is named and `targets` is not a `CjsToolTargetRegistry`.
+     * @throws {Error} When the named target does not resolve or does not support audio.
+     */
     static build(options = {}, { targets = TargetRegistry } = {})
     {
         return CjsAudioLibraryBuilder.build(
@@ -28,7 +39,19 @@ export class CjsToolAudioBuilder extends CjsAudioLibraryBuilder
         );
     }
 
-    /** Builds one target-validated complete event/media library. */
+    /**
+     * Builds one target-validated complete event/media library. A source
+     * target, game or provider in the options is resolved to an audio-capable
+     * target first.
+     *
+     * @param {object} [options={}] Bank options, as `CjsAudioLibraryBuilder.buildFromBanks` takes them.
+     * @param {object} [context={}] Target policy.
+     * @param {CjsToolTargetRegistry} [context.targets] Registry that resolves the source target; the default
+     * registry when absent.
+     * @returns {Promise<object>} The validated audio-library document.
+     * @throws {TypeError} When a source target is named and `targets` is not a `CjsToolTargetRegistry`.
+     * @throws {Error} When the named target does not resolve or does not support audio.
+     */
     static buildFromBanks(options = {}, { targets = TargetRegistry } = {})
     {
         return CjsAudioLibraryBuilder.buildFromBanks(
@@ -36,7 +59,19 @@ export class CjsToolAudioBuilder extends CjsAudioLibraryBuilder
         );
     }
 
-    /** Builds one hydrated library through the runtime-owned resource path. */
+    /**
+     * Builds one hydrated library through the runtime-owned resource path. A
+     * source target, game or provider in the options is resolved to an
+     * audio-capable target first.
+     *
+     * @param {object} [options={}] Resource options, as `CjsAudioLibraryBuilder.buildFromResources` takes them.
+     * @param {object} [context={}] Target policy.
+     * @param {CjsToolTargetRegistry} [context.targets] Registry that resolves the source target; the default
+     * registry when absent.
+     * @returns {Promise<object>} The hydrated audio library.
+     * @throws {TypeError} When a source target is named and `targets` is not a `CjsToolTargetRegistry`.
+     * @throws {Error} When the named target does not resolve or does not support audio.
+     */
     static buildFromResources(options = {}, { targets = TargetRegistry } = {})
     {
         return CjsAudioLibraryBuilder.buildFromResources(

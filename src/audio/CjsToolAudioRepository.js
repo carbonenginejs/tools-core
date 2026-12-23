@@ -9,6 +9,8 @@ import { CjsToolAudioMediaBuilder } from "./CjsToolAudioMediaBuilder.js";
 import { CjsToolAudioSource } from "./CjsToolAudioSource.js";
 import { CjsToolMusicSource } from "./CjsToolMusicSource.js";
 
+/** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+
 /**
  * Opens exact-build prepared audio libraries and their indexed byte sources.
  *
@@ -43,7 +45,26 @@ export class CjsToolAudioRepository
 
     #targets = null;
 
-    /** Creates an exact-build audio repository over shared cache and indexes. */
+    /**
+     * Creates an exact-build audio repository over shared cache and indexes.
+     *
+     * @param {object} [options={}] Repository services and settings.
+     * @param {?object} [options.memory=null] Service build cache, such as `CjsToolBuildCache`, that holds the
+     * opened libraries; a plain Map when null.
+     * @param {CjsToolCache} [options.cache=new CjsToolCache()] Shared cache holding the prepared libraries.
+     * @param {object} options.indexes Index authority with `OpenTarget` and `ResolveTargetBuild`, such as
+     * `CjsToolIndex`.
+     * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()] Registry that resolves targets.
+     * @param {?string} [options.defaultLanguage=null] Default audio language, lower-cased; `en-us` drives
+     * auto-preparation when null.
+     * @param {boolean} [options.autoPrepare=true] Build a missing library on first request; false answers 404.
+     * @param {boolean} [options.materializeMedia=false] Copy each embedded WEM into the content-addressed cache.
+     * @param {?object} [options.musicLibrary=null] Neutral music library; given together with `musicDirectory`.
+     * @param {?string} [options.musicDirectory=null] Directory holding the music files; given together with
+     * `musicLibrary`.
+     * @throws {TypeError} When `cache`, `indexes` or `targets` is invalid, or only one of `musicLibrary` and
+     * `musicDirectory` is given.
+     */
     constructor({
         memory = null,
         cache = new CjsToolCache(),
@@ -107,7 +128,17 @@ export class CjsToolAudioRepository
         Object.freeze(this);
     }
 
-    /** Opens one prepared library together with its immutable indexed source. */
+    /**
+     * Opens one prepared library together with its immutable indexed source.
+     * Each target and exact build is loaded once; a failed load is forgotten
+     * so the next request retries.
+     *
+     * @param {string} target Target identifier; it must support the `audio` library.
+     * @param {string|number} build Exact build, or an alias such as `latest`.
+     * @returns {Promise<CjsToolAudioSource>} The audio source over the library and its indexed bytes.
+     * @throws {Error} When the target does not resolve or support audio, or the library is not prepared; the
+     * last error carries `statusCode` 404.
+     */
     async OpenTarget(target, build)
     {
         const resolvedTarget = this.#targets.RequireLibrary(
@@ -140,6 +171,13 @@ export class CjsToolAudioRepository
      *
      * This deliberately avoids loading or auto-preparing the Wwise audio
      * library; playlist browsing must remain a lightweight service operation.
+     *
+     * @param {string} target Target identifier; it must support the `audio` library.
+     * @param {string|number} build Exact build, or an alias such as `latest`.
+     * @returns {Promise<Readonly<{music: CjsToolMusicSource, sourceTarget: string, sourceGame: string,
+     * sourceProvider: string, sourceBuild: string}>>} The music source and the exact target identity.
+     * @throws {Error} When no music library is configured (with `statusCode` 404), or the target does not
+     * resolve or support audio.
      */
     async OpenMusicTarget(target, build)
     {
@@ -169,7 +207,14 @@ export class CjsToolAudioRepository
         });
     }
 
-    /** Resolves one requested build reference to an exact indexed identity. */
+    /**
+     * Resolves one requested build reference to an exact indexed identity. An
+     * exact build is used as it is; anything else goes to the index authority.
+     *
+     * @param {CjsToolTarget} target Resolved audio target.
+     * @param {string|number} build Exact build, or an alias such as `latest`.
+     * @returns {Promise<Readonly<{build: string, client: ?string}>>} The exact build and its client.
+     */
     async #ResolveBuild(target, build)
     {
         try
@@ -190,7 +235,16 @@ export class CjsToolAudioRepository
         }
     }
 
-    /** Loads and validates one prepared audio library and indexed source. */
+    /**
+     * Loads and validates one prepared audio library and indexed source. A
+     * missing library is auto-prepared when allowed, and an out-of-date one is
+     * materialized again when media materialization is on.
+     *
+     * @param {CjsToolTarget} target Resolved audio target.
+     * @param {{build: string, client: ?string}} sourceIdentity Exact build and its client.
+     * @returns {Promise<CjsToolAudioSource>} The audio source over the library and its indexed bytes.
+     * @throws {Error} When the library is not prepared (with `statusCode` 404), or its file cannot be read.
+     */
     async #Load(target, sourceIdentity)
     {
         let data = null;
@@ -278,7 +332,10 @@ export class CjsToolAudioRepository
      * when the music banks are indexed, the dynamic-music graph. The first
      * request per build carries the acquisition and parse cost; the installed
      * artifact answers every later request.
-     * @returns {Promise<Object>} the installed library document
+     *
+     * @param {CjsToolTarget} target Resolved audio target.
+     * @param {{build: string, client: ?string}} sourceIdentity Exact build and its client.
+     * @returns {Promise<object>} the installed library document
      */
     async #AutoPrepareLibrary(target, sourceIdentity)
     {
@@ -348,7 +405,16 @@ export class CjsToolAudioRepository
         return values;
     }
 
-    /** Materializes an already prepared library without rebuilding its graph; answers the materialized library's data. */
+    /**
+     * Materializes an already prepared library without rebuilding its graph; answers the materialized library's data.
+     * Every bank is fetched from the source, and the result is written back to the cache.
+     *
+     * @param {CjsToolTarget} target Resolved audio target.
+     * @param {{build: string, client: ?string}} sourceIdentity Exact build and its client.
+     * @param {object} library Prepared audio-library document.
+     * @param {object} source Indexed byte source the banks are fetched from.
+     * @returns {Promise<object>} The materialized library document.
+     */
     async #MaterializeLibrary(target, sourceIdentity, library, source)
     {
         const loadedBanks = new Map();
