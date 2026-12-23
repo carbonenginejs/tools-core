@@ -41,6 +41,91 @@ const PROJECTILE_GRAPHIC_PATTERN =
 /** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 /**
+ * A name as the library carries it: a copy of the source's per-language object, the source's text trimmed,
+ * or null when there is none.
+ *
+ * @typedef {Object<string, JsonValue>|string|null} CjsToolWeaponName
+ */
+
+/**
+ * One weapon type of the library.
+ *
+ * @typedef {object} CjsToolWeaponRecord
+ * @property {number} typeID The type.
+ * @property {CjsToolWeaponName} name The type's name.
+ * @property {number} groupID The type's inventory group.
+ * @property {number} marketGroupID The type's market group, under one of the weapon branches.
+ * @property {number} graphicID The type's graphic.
+ * @property {string} graphicFile The graphic's `res:/` `.red` file.
+ * @property {string} resPath The same file as a lower-case `.black` path.
+ * @property {string} [sofFactionName] The graphic's SOF faction, which paints the turret.
+ * @property {string} [sofRaceName] The graphic's SOF race.
+ * @property {string} kind `launcher` or `turret`.
+ * @property {string} slot The Trinity slot collection that accepts it: `launchers`, `turrets`, `xlTurrets`,
+ *   `bombs`, `atomics` or `chains`.
+ * @property {Array<string>} compatibleSlots Its own slot collection, then `xlTurrets` for a size-4 weapon
+ *   that is not already an XL turret.
+ * @property {boolean} published Always true; unpublished types are left out.
+ * @property {number} [iconID] The type's icon.
+ * @property {number} [metaGroupID] The type's meta group.
+ * @property {number} [metaLevel] The type's meta level.
+ * @property {number} [techLevel] The type's tech level.
+ * @property {Array<number>} chargeGroupIDs The charge groups its dogma accepts, sorted.
+ * @property {number} [chargeSize] The charge size its dogma requires.
+ * @property {number} [size] Its size: the charge size, or for a launcher without one, read from its group's
+ *   name.
+ * @property {Array<number>} ammunitionTypeIDs The ammunition it can fire, sorted.
+ */
+
+/**
+ * One ammunition type of the library.
+ *
+ * @typedef {object} CjsToolWeaponAmmunition
+ * @property {number} typeID The type.
+ * @property {CjsToolWeaponName} name The type's name.
+ * @property {number} groupID The type's inventory group, one a weapon charges from.
+ * @property {number} [marketGroupID] The type's market group.
+ * @property {number} [graphicID] The type's graphic.
+ * @property {string} [graphicFile] The graphic's `res:/` `.red` file, when the graphic has one.
+ * @property {string} [resPath] The same file as a lower-case `.black` path.
+ * @property {string} [graphicRole] `impact` for an impact graphic, otherwise `graphic`.
+ * @property {Array<number>} launcherGroupIDs The launcher groups its dogma names, sorted.
+ * @property {number} [chargeSize] The charge size its dogma states.
+ * @property {Array<number>} weaponTypeIDs The weapons that can fire it, sorted.
+ * @property {number} [projectileGraphicID] The launcher projectile graphic in its graphic's folder.
+ */
+
+/**
+ * One launcher projectile graphic of the library.
+ *
+ * @typedef {object} CjsToolWeaponProjectile
+ * @property {number} graphicID The graphic.
+ * @property {string} graphicFile The graphic's `res:/` `.red` file.
+ * @property {string} resPath The same file as a lower-case `.black` path.
+ * @property {string} graphicRole Always `projectile`.
+ * @property {CjsToolWeaponName} name The name of the group most of its ammunition belongs to, or a name made
+ *   from its folder, keyed `en`, when that group has none or it has no ammunition.
+ * @property {Array<number>} ammunitionTypeIDs The ammunition whose graphic shares its folder, sorted.
+ */
+
+/**
+ * One inventory group of the library: the SDE group row without its `_key`, with the IDs below.
+ *
+ * @typedef {object} CjsToolWeaponGroup
+ * @property {number} groupID The group.
+ * @property {Array<number>} weaponTypeIDs The weapons in it, sorted.
+ * @property {Array<number>} ammunitionTypeIDs The ammunition in it, sorted.
+ */
+
+/**
+ * One type a name in the library can mean.
+ *
+ * @typedef {object} CjsToolWeaponNameCandidate
+ * @property {string} kind What the name names; `weapon` for every candidate the builder writes.
+ * @property {number} typeID The type it names.
+ */
+
+/**
  * A `carbonenginejs.weaponLibrary` document, as `CjsToolWeaponBuilder.build`
  * returns it (key-sorted).
  *
@@ -53,13 +138,13 @@ const PROJECTILE_GRAPHIC_PATTERN =
  * @property {string} sourceBuild Exact build the tables came from.
  * @property {number} weaponMarketGroupID The weapon market group.
  * @property {number} ammunitionMarketGroupID The ammunition market group.
- * @property {Object<string, Object<string, JsonValue>>} types Weapon records keyed by type ID.
- * @property {Object<string, Object<string, JsonValue>>} ammunition Ammunition records keyed by type ID.
- * @property {Object<string, Object<string, JsonValue>>} projectiles Launcher projectile graphics keyed by
+ * @property {Object<string, CjsToolWeaponRecord>} types Weapon records keyed by type ID.
+ * @property {Object<string, CjsToolWeaponAmmunition>} ammunition Ammunition records keyed by type ID.
+ * @property {Object<string, CjsToolWeaponProjectile>} projectiles Launcher projectile graphics keyed by
  *   graphic ID.
- * @property {Object<string, Object<string, JsonValue>>} groups Groups holding weapons or ammunition, keyed
+ * @property {Object<string, CjsToolWeaponGroup>} groups Groups holding weapons or ammunition, keyed
  *   by group ID.
- * @property {Object<string, Array<{kind: string, typeID: number}>>} names Name candidates keyed by
+ * @property {Object<string, Array<CjsToolWeaponNameCandidate>>} names Name candidates keyed by
  *   lower-case name.
  */
 
