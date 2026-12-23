@@ -11,6 +11,9 @@ import * as utils from "../utils.js";
 
 /** @typedef {import("./CjsToolShaderTarget.js").CjsToolShaderTarget} CjsToolShaderTarget */
 /** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+/** @typedef {import("../indexing/CjsToolIndex.js").CjsToolIndex} CjsToolIndex */
+/** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
+/** @typedef {import("../indexing/CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
 
 const BuilderVersion = "0.1.0";
 
@@ -77,7 +80,7 @@ export class CjsToolShaderBuilder
      * @param {string} options.formatExport Named export of that package holding the adapter.
      * @param {?object} [options.format=null] Format adapter with `buildEffect` and `inspect`; imported on first use
      * when null.
-     * @param {?object} [options.index=null] Index source with `ResolveTargetBuild` and `OpenTarget`, such as
+     * @param {?CjsToolIndex} [options.index=null] Index source with `ResolveTargetBuild` and `OpenTarget`, such as
      * `CjsToolIndex`; needed unless every build injects its source.
      * @param {?CjsToolIndexOverlayStore} [options.overlays=null] Overlay store the output is installed into.
      * @param {CjsToolShaderTargetRegistry} [options.shaderTargets=new CjsToolShaderTargetRegistry()] Shader target
@@ -448,8 +451,10 @@ export class CjsToolShaderBuilder
      *
      * @param {CjsToolShaderTarget} shaderTarget Shader target being built.
      * @param {string|number} build Exact build, or `latest`.
-     * @param {?object} injectedSource Caller-supplied indexed source, or null to open one through the index.
-     * @returns {Promise<{source: object, exactBuild: string}>} The source and its exact build.
+     * @param {?(CjsToolIndexSource|CjsToolIndexOverlaySource)} injectedSource Caller-supplied indexed source, or
+     * null to open one through the index.
+     * @returns {Promise<{source: (CjsToolIndexSource|CjsToolIndexOverlaySource), exactBuild: string}>} The source
+     * and its exact build.
      * @throws {TypeError} When the build is not exact, or no index source is configured.
      * @throws {Error} When the source's identity does not match the shader target.
      */
@@ -486,7 +491,7 @@ export class CjsToolShaderBuilder
      * Selects and deterministically orders the shader resource resolutions
      * included in a build.
      *
-     * @param {object} source Indexed source with `Match` and `Resolve`.
+     * @param {CjsToolIndexSource|CjsToolIndexOverlaySource} source Indexed source with `Match` and `Resolve`.
      * @param {CjsToolShaderTarget} shaderTarget Shader target being built.
      * @param {object} options Build options.
      * @param {object[]} [options.resolutions] Resolutions to use as given.
@@ -536,7 +541,7 @@ export class CjsToolShaderBuilder
      * its report entry. A failure is reported in the entry, not thrown.
      *
      * @param {object} context Entry inputs.
-     * @param {object} context.source Indexed source the effect is fetched from.
+     * @param {CjsToolIndexSource|CjsToolIndexOverlaySource} context.source Indexed source the effect is fetched from.
      * @param {object} context.resolution Index resolution of the source effect.
      * @param {{sourcePath: string, outputPath: string}} context.entry Catalog entry.
      * @param {CjsToolShaderTarget} context.shaderTarget Shader target being built.
