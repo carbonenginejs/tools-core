@@ -6,6 +6,10 @@ import { ToResourcePath } from "../map/CjsToolMap.js";
 
 /** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
 /** @typedef {import("../localisation/CjsToolLocalisation.js").CjsToolLocalisation} CjsToolLocalisation */
+/** @typedef {import("../sde/CjsToolSdeDatabase.js").CjsToolSdeTableRecord} CjsToolSdeTableRecord */
+/** @typedef {import("../sde/build/buildTypeExtras.js").CjsToolTypeExtras} CjsToolTypeExtras */
+/** @typedef {import("../dogma/CjsToolDogma.js").CjsToolNameText} CjsToolNameText */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 /**
  * One composed answer about a type: its identity, and the fields the published
@@ -25,6 +29,108 @@ import { ToResourcePath } from "../map/CjsToolMap.js";
  * reports which one it got. A zh-primary target carries no `en` at all, so a
  * reader that assumes English sees nothing. The sidecar is the derivation
  * file `typeExtras_v1.json` beside the SDE database.
+ *
+ * @typedef {object} CjsToolTypeAnswer
+ * @property {number} typeID The type.
+ * @property {number} [basePrice] Copied from the type's row.
+ * @property {number} [capacity] Copied from the type's row.
+ * @property {number} [factionID] Copied from the type's row.
+ * @property {number} [groupID] Copied from the type's row.
+ * @property {number} [iconID] Copied from the type's row.
+ * @property {number} [graphicID] Copied from the type's row.
+ * @property {number} [marketGroupID] Copied from the type's row.
+ * @property {number} [mass] Copied from the type's row.
+ * @property {number} [metaGroupID] Copied from the type's row.
+ * @property {number} [metaLevel] Copied from the type's row.
+ * @property {number} [packagedVolume] Copied from the type's row.
+ * @property {number} [portionSize] Copied from the type's row.
+ * @property {boolean} [published] Copied from the type's row.
+ * @property {number} [raceID] Copied from the type's row.
+ * @property {number} [radius] Copied from the type's row.
+ * @property {number} [techLevel] Copied from the type's row.
+ * @property {number} [volume] Copied from the type's row.
+ * @property {CjsToolNameText} [name] The type's name.
+ * @property {CjsToolNameText} [description] The type's description.
+ * @property {Array<number>} [manufacturers] The NPC corporations that manufacture it.
+ * @property {Object<string, CjsToolNameText>} [manufacturerNames] Their names, keyed by corporation ID.
+ * @property {CjsToolNameText} [quote] The show-info quote.
+ * @property {CjsToolNameText} [quoteAuthor] The quote's attribution.
+ * @property {CjsToolNameText} [groupName] The group's name.
+ * @property {CjsToolNameText} [metaGroupName] The meta group's name.
+ * @property {CjsToolNameText} [factionName] The faction's name.
+ * @property {CjsToolNameText} [raceName] The race's name.
+ * @property {number} [categoryID] The group's category.
+ * @property {CjsToolNameText} [categoryName] The category's name.
+ * @property {{model?: string, iconFolder?: string}} [graphics] Loadable paths for the type's graphic.
+ */
+
+/**
+ * One member of a variation family.
+ *
+ * @typedef {object} CjsToolTypeVariation
+ * @property {number} typeID The member's type.
+ * @property {CjsToolNameText} [name] Its name.
+ * @property {number} [groupID] Its group.
+ * @property {CjsToolNameText} [groupName] The group's name.
+ * @property {number} [categoryID] The group's category.
+ */
+
+/**
+ * What `CjsToolTypes.Variations` answers: one variation family, anchored on
+ * its parent.
+ *
+ * @typedef {object} CjsToolTypeVariations
+ * @property {number} typeID The type asked about.
+ * @property {number} parentTypeID The family's parent; the type itself when it names none.
+ * @property {Array<CjsToolTypeVariation>} variations The parent first, then each published variation.
+ */
+
+/**
+ * One bonus, with its text and unit resolved.
+ *
+ * @typedef {object} CjsToolTypeBonus
+ * @property {CjsToolNameText} text The bonus text, markup included.
+ * @property {number} [bonus] The bonus value.
+ * @property {number} [importance] The source's ordering weight.
+ * @property {number} [unitID] The value's unit.
+ * @property {CjsToolNameText} [unit] The unit's display name.
+ */
+
+/**
+ * The bonuses one skill gives a hull.
+ *
+ * @typedef {object} CjsToolTypeSkillBonuses
+ * @property {number} skillTypeID The skill.
+ * @property {Array<CjsToolTypeBonus>} bonuses Its bonuses, by ascending importance.
+ * @property {CjsToolNameText} [skillName] The skill's name.
+ */
+
+/**
+ * What `CjsToolTypes.Traits` answers.
+ *
+ * @typedef {object} CjsToolTypeTraits
+ * @property {number} typeID The type.
+ * @property {Array<CjsToolTypeSkillBonuses>} skillBonuses The per-skill bonuses.
+ * @property {Array<CjsToolTypeBonus>} roleBonuses The role bonuses, by ascending importance.
+ */
+
+/**
+ * One mastery level of a hull, and the skills it requires.
+ *
+ * @typedef {object} CjsToolTypeMasteryLevel
+ * @property {number} level The mastery level, from 1.
+ * @property {number} certificateCount The certificates read for it.
+ * @property {Array<{typeID: number, level: number, name?: CjsToolNameText}>} requirements Each required
+ *   skill, at the highest level any of the certificates requires.
+ */
+
+/**
+ * What `CjsToolTypes.Mastery` answers.
+ *
+ * @typedef {object} CjsToolTypeMastery
+ * @property {number} typeID The type.
+ * @property {boolean} complete Whether every certificate could be read; `levels` is empty when not.
+ * @property {Array<CjsToolTypeMasteryLevel>} levels The mastery levels, ascending.
  */
 
 /** Identity fields taken straight from the source's own row. */
@@ -120,7 +226,7 @@ export class CjsToolTypes
      * @param {number|string} typeID Type identifier.
      * @param {object} [options] Answer options.
      * @param {string} [options.language] Language to prefer for resolved text.
-     * @returns {Promise<object|null>} The composed type, or null when unknown.
+     * @returns {Promise<CjsToolTypeAnswer|null>} The composed type, or null when unknown.
      */
     async Answer(typeID, options = {})
     {
@@ -161,7 +267,7 @@ export class CjsToolTypes
      * @param {number|string} typeID Type identifier.
      * @param {object} [options] Answer options.
      * @param {string} [options.language] Language to prefer for resolved text.
-     * @returns {Promise<object|null>} The composed answer, or null when unknown.
+     * @returns {Promise<CjsToolTypeVariations|null>} The composed answer, or null when unknown.
      */
     async Variations(typeID, options = {})
     {
@@ -228,7 +334,7 @@ export class CjsToolTypes
      * @param {number|string} typeID Type identifier.
      * @param {object} [options] Answer options.
      * @param {string} [options.language] Language to prefer for resolved text.
-     * @returns {Promise<object|null>} The composed answer, or null when unknown.
+     * @returns {Promise<CjsToolTypeTraits|null>} The composed answer, or null when unknown.
      */
     async Traits(typeID, options = {})
     {
@@ -271,9 +377,9 @@ export class CjsToolTypes
      * One bonus list, with its unit resolved and its order made explicit:
      * ascending by the source's `importance`, which is not its array order.
      *
-     * @param {?object[]} records Source bonus records; absent gives an empty list.
+     * @param {?Array<Object<string, JsonValue>>} records Source bonus records; absent gives an empty list.
      * @param {?string} language Language to prefer for resolved text.
-     * @returns {Promise<object[]>} Each bonus with its resolved `text`, and its `bonus`, `importance`, `unitID` and
+     * @returns {Promise<Array<CjsToolTypeBonus>>} Each bonus with its resolved `text`, and its `bonus`, `importance`, `unitID` and
      * `unit` where the source has them; records with no text are skipped.
      */
     async #Bonuses(records, language)
@@ -327,7 +433,7 @@ export class CjsToolTypes
      * @param {number|string} typeID Type identifier.
      * @param {object} [options] Answer options.
      * @param {string} [options.language] Language to prefer for resolved text.
-     * @returns {Promise<object|null>} The composed answer, or null when unknown.
+     * @returns {Promise<CjsToolTypeMastery|null>} The composed answer, or null when unknown.
      */
     async Mastery(typeID, options = {})
     {
@@ -420,7 +526,7 @@ export class CjsToolTypes
      * @param {string} table Source table name.
      * @param {string} field Field to match.
      * @param {number|string} value Value to match, compared as a string.
-     * @returns {Promise<object[]>} The matching rows.
+     * @returns {Promise<Array<CjsToolSdeTableRecord>>} The matching rows.
      */
     async #Find(table, field, value)
     {
@@ -449,8 +555,8 @@ export class CjsToolTypes
      * value is that reading's answer. Only a few hundred of some fifty thousand
      * types carry these, so absent is the ordinary case rather than the edge.
      *
-     * @param {object} answer Answer being composed; fields are added to it.
-     * @param {object} row The type's source row.
+     * @param {CjsToolTypeAnswer} answer Answer being composed; fields are added to it.
+     * @param {Object<string, JsonValue>} row The type's source row.
      * @param {string} key Type identifier, as a string.
      * @param {?string} language Language to prefer for resolved text.
      * @returns {Promise<void>} Resolves once the fields are added.
@@ -494,7 +600,7 @@ export class CjsToolTypes
      * string verbatim hands a consumer an address that 404s and makes a naming
      * convention look like a missing asset.
      *
-     * @param {object} answer Answer being composed; `graphics` is added when the type's graphic has paths.
+     * @param {CjsToolTypeAnswer} answer Answer being composed; `graphics` is added when the type's graphic has paths.
      * @returns {Promise<void>} Resolves once the paths are added.
      */
     async #ComposeGraphics(answer)
@@ -534,7 +640,7 @@ export class CjsToolTypes
      * never fails the type: an answer with identifiers alone is strictly better
      * than no answer over a missing label.
      *
-     * @param {object} answer Answer being composed; the names and the category are added to it.
+     * @param {CjsToolTypeAnswer} answer Answer being composed; the names and the category are added to it.
      * @param {?string} language Language to prefer for resolved text.
      * @returns {Promise<void>} Resolves once the names are added.
      */
@@ -570,7 +676,7 @@ export class CjsToolTypes
      *
      * @param {string} table Source table name.
      * @param {number|string} id Record identifier.
-     * @returns {Promise<?object>} The record's payload, or null.
+     * @returns {Promise<?Object<string, JsonValue>>} The record's payload, or null.
      */
     async #Record(table, id)
     {
@@ -618,7 +724,7 @@ export class CjsToolTypes
      * them. Where the file comes from is not this package's concern - it
      * consumes a documented name beside the database and asks nothing else.
      *
-     * @returns {Promise<?object>} The `typeExtras` derivation, read once, or null when there is none.
+     * @returns {Promise<?CjsToolTypeExtras>} The `typeExtras` derivation, read once, or null when there is none.
      */
     async #Extras()
     {
@@ -635,7 +741,7 @@ export class CjsToolTypes
     /**
      * This build's corporation names, loaded once, or null when absent.
      *
-     * @returns {Promise<?object>} The `npcCorporations` table keyed by corporation identifier, or null.
+     * @returns {Promise<?Object<string, Object<string, JsonValue>>>} The `npcCorporations` table keyed by corporation identifier, or null.
      */
     async #Corporations()
     {
