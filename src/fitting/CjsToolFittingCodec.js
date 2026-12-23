@@ -60,6 +60,48 @@ import { FlagForSlot } from "./CjsToolFittingFlags.js";
  *   A type to its slot, category and name, or null when it is unknown.
  */
 
+/**
+ * One item of a fitting record.
+ *
+ * @typedef {object} CjsToolFittingItem
+ * @property {number} typeID The item's type.
+ * @property {string|null} name The type's name, or null when the resolver has none.
+ * @property {number} quantity How many.
+ * @property {string|null} flag Where the item sits: a slot flag, or an `UNFITTED_FLAGS` value.
+ * @property {string|null} slot The `FITTING_SLOTS` value it is fitted to, or null when unfitted.
+ * @property {number|null} position Its position among the items fitted to that slot, or null.
+ * @property {boolean} fitted Whether it is fitted to a slot.
+ * @property {string|null} category The resolver's category, or null.
+ */
+
+/**
+ * The normalized record every reader produces and every writer takes.
+ *
+ * @typedef {object} CjsToolFittingRecord
+ * @property {{kind: string, fittingID: (number|null)}} source What the fit was read from: `eft`, `dna`,
+ *   `chatLink` or `esi`, with the ESI fitting's ID.
+ * @property {string|null} name The fit's name, or null.
+ * @property {string} description The fit's description; empty unless ESI gave one.
+ * @property {number} shipTypeID The hull's type.
+ * @property {string|null} shipName The hull's name, or null.
+ * @property {Array<CjsToolFittingItem>} items The fitted and unfitted items.
+ */
+
+/**
+ * The three wire forms of one fitting record.
+ *
+ * @typedef {object} CjsToolFittingFormats
+ * @property {string} dna The DNA string.
+ * @property {string} chatLink The chat link.
+ * @property {string} eft The EFT text.
+ */
+
+/**
+ * A fitting record with its wire forms beside it.
+ *
+ * @typedef {CjsToolFittingRecord & {formats: CjsToolFittingFormats}} CjsToolFormattedFitting
+ */
+
 /** Where an item sits. `null` when it is not fitted to a slot at all. */
 export const FITTING_SLOTS = Object.freeze([ "high", "medium", "low", "rig", "subsystem", "service" ]);
 
@@ -96,7 +138,7 @@ const OFFLINE_SUFFIX = /\s*\/offline$/iu;
  *   `category` and `name`.
  * @param {object} [options={}] Passed on to the reader; the DNA reader takes
  *   `name` and `kind` from it, and a chat link supplies both.
- * @returns {Promise<object>} The normalized record: `source`, `name`,
+ * @returns {Promise<CjsToolFittingRecord>} The normalized record: `source`, `name`,
  *   `description`, `shipTypeID`, `shipName` and `items`.
  * @throws {TypeError} When the text is empty or cannot be read.
  */
@@ -130,7 +172,7 @@ export async function ParseFitting(text, resolver, options = {})
  * @param {object} [options={}] Reader options.
  * @param {string} [options.kind="dna"] The `source.kind` to record.
  * @param {string|null} [options.name=null] The fit's name.
- * @returns {Promise<object>} The normalized record: `source`, `name`,
+ * @returns {Promise<CjsToolFittingRecord>} The normalized record: `source`, `name`,
  *   `description`, `shipTypeID`, `shipName` and `items`.
  * @throws {TypeError} When the ship type, a module or a quantity is malformed.
  */
@@ -189,7 +231,7 @@ export async function ParseDna(text, resolver, options = {})
  *   `category` and `name`.
  * @param {object} [options={}] Unused; accepted so every reader takes the same
  *   arguments.
- * @returns {Promise<object>} The normalized record: `source`, `name`,
+ * @returns {Promise<CjsToolFittingRecord>} The normalized record: `source`, `name`,
  *   `description`, `shipTypeID`, `shipName` and `items`.
  * @throws {TypeError} When the header is missing, or the hull or an item names an
  *   unknown type.
@@ -312,7 +354,7 @@ async function Normalize(parsed, resolver)
  * kept because every DNA string in the wild carries them and some readers
  * expect the terminator.
  *
- * @param {{shipTypeID: number, items: Array<object>}} record A fitting record.
+ * @param {{shipTypeID: number, items: Array<CjsToolFittingItem>}} record A fitting record.
  * @returns {string} The DNA string, ending in `::`.
  */
 export function FormatDna(record)
@@ -339,7 +381,7 @@ export function FormatDna(record)
 /**
  * Writes the record as a chat link, which is DNA plus a display name.
  *
- * @param {{name: string|null, shipName: string|null, shipTypeID: number, items: Array<object>}} record
+ * @param {{name: string|null, shipName: string|null, shipTypeID: number, items: Array<CjsToolFittingItem>}} record
  *   A fitting record.
  * @param {string|null} [name=null] The link text; the record's name, then its
  *   ship name, then `Fitting` when absent.
@@ -359,7 +401,7 @@ export function FormatChatLink(record, name = null)
  * angle brackets rather than omitted - a fit that silently loses a module on
  * export is worse than one that is visibly incomplete.
  *
- * @param {{name: string|null, shipName: string|null, shipTypeID: number, items: Array<object>}} record
+ * @param {{name: string|null, shipName: string|null, shipTypeID: number, items: Array<CjsToolFittingItem>}} record
  *   A fitting record.
  * @returns {string} The EFT text, lines joined with `\n`.
  */
@@ -398,8 +440,8 @@ export function FormatEft(record)
 /**
  * The record plus every wire form, which is what a caller usually wants.
  *
- * @param {object} record A fitting record.
- * @returns {object} A copy of the record with `formats.dna`, `formats.chatLink`
+ * @param {CjsToolFittingRecord} record A fitting record.
+ * @returns {CjsToolFormattedFitting} A copy of the record with `formats.dna`, `formats.chatLink`
  *   and `formats.eft` added.
  */
 export function FormatAll(record)

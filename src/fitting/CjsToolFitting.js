@@ -52,6 +52,15 @@ import { DescribeFlags, ReadFlag } from "./CjsToolFittingFlags.js";
 
 /** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
 /** @typedef {import("./CjsToolFittingCodec.js").FittingResolver} FittingResolver */
+/** @typedef {import("./CjsToolFittingCodec.js").CjsToolFormattedFitting} CjsToolFormattedFitting */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * A fitting with every wire form, and the identity of the source it was
+ * resolved against.
+ *
+ * @typedef {{target: string, provider: string, build: string} & CjsToolFormattedFitting} CjsToolFittingAnswer
+ */
 
 /** Tables this service reads. */
 export const FITTING_TABLES = Object.freeze([ "types", "groups", "categories", "dogmaEffects", "typeDogma" ]);
@@ -134,7 +143,7 @@ export class CjsToolFitting
      * @param {string} text A chat link, a DNA string or EFT text.
      * @param {object} [options={}] Passed on to `ParseFitting`.
      * @param {string|null} [options.language=null] Language of the type names in the text.
-     * @returns {Promise<object>} The identity, the normalized record and its `formats`.
+     * @returns {Promise<CjsToolFittingAnswer>} The identity, the normalized record and its `formats`.
      * @throws {TypeError} When the text cannot be read or names an unknown type.
      */
     async Parse(text, options = {})
@@ -152,11 +161,11 @@ export class CjsToolFitting
      * it. Where a flag is absent or unrecognised the type decides, exactly as
      * for pasted text.
      *
-     * @param {object} fitting An ESI saved fitting, in camelCase or ESI's own
+     * @param {Object<string, JsonValue>} fitting An ESI saved fitting, in camelCase or ESI's own
      *   snake_case: `items`, `shipTypeID`, `fittingID`, `name` and `description`.
      * @param {object} [options={}] Conversion options.
      * @param {string|null} [options.language=null] Language for the type names.
-     * @returns {Promise<object>} The identity, the record with `source.kind` `esi`,
+     * @returns {Promise<CjsToolFittingAnswer>} The identity, the record with `source.kind` `esi`,
      *   and its `formats`.
      */
     async FromEsi(fitting, options = {})
@@ -428,7 +437,7 @@ export class CjsToolFitting
      *
      * @param {string} table The SDE table name.
      * @param {number|string} id The record key.
-     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     * @returns {Promise<Object<string, JsonValue>|null>} The row's payload, or null when absent.
      */
     async #Row(table, id)
     {
