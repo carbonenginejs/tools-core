@@ -2833,17 +2833,7 @@ export function renderClassFile(expected, options = {})
         const jsName = methodJsName(method);
         // A glue method takes the exposed name, so its JS name is not Carbon's.
         const renamed = method.target && method.target !== jsName ? [ `@renamed ${method.target}` ] : [];
-        // Python plumbing has no counterpart here: the method answers "not handled" instead of throwing.
-        if (isPythonOnlyMethod(method))
-        {
-            for (const line of jsdocLines(renderMethodComment(method), [ "@notSupported it takes or returns a Python object, which JavaScript has no counterpart for", ...renamed ])) lines.push(`  ${line}`);
-            lines.push(`  ${renderMethodDecl(jsName, isJs, "unknown")}`);
-            lines.push("  {");
-            const fallback = pythonFallbackValue(method);
-            if (fallback !== null) lines.push(`    return ${fallback};`);
-            lines.push("  }");
-            return;
-        }
+        // Glue that takes or returns a PyObject is an exposed method like any other: ported, its argument unpacking dropped.
         for (const line of jsdocLines(renderMethodComment(method), [ "@notImplemented", ...renamed ])) lines.push(`  ${line}`);
         lines.push(`  ${renderMethodDecl(jsName, isJs)}`);
         lines.push("  {");
@@ -2911,27 +2901,6 @@ export function renderClassFile(expected, options = {})
     // The exposure decorators are `be`, a second import from the runtime's #be alias.
     if (lines.some(line => line.trimStart().startsWith("@be."))) lines[schemaImport] = [ 'import { exposure as be } from "#be";', lines[schemaImport] ].join("\n");
     return lines.join("\n");
-}
-
-/**
- * A method that only exists for the Python host: a signature that takes or returns a `PyObject`. A typed `py__init__` is a Blue
- * initializer and is emitted like any other method.
- *
- * @param {object} method An expected method record.
- * @returns {boolean} True when the method is Python-only.
- */
-function isPythonOnlyMethod(method)
-{
-    const signature = `${method.returnType || ""} ${(method.parameters || []).map(parameter => parameter.type || parameter.cppType || "").join(" ")}`;
-    return /\bPy(?:Type)?Object\b/.test(signature);
-}
-
-/** What a Python-only method answers: nothing for void, false for bool, null otherwise. */
-function pythonFallbackValue(method)
-{
-    const type = String(method.returnType || "void").replace(/\bconst\b/g, "").trim();
-    if (type === "void" || type === "") return null;
-    return type === "bool" ? "false" : "null";
 }
 
 /** The description a method's JSDoc opens with: the exposed name, the C++ method it maps, the macro and the native signature. */

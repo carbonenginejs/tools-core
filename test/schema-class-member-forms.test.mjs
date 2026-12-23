@@ -149,17 +149,17 @@ test("@type.enum carries the registered enum name", () =>
     assert.ok(source.includes('[ be.ATTR_CHOOSER, "font", be.READWRITE | be.ENUM, "trinity.TriDebugFont" ]'), source);
 });
 
-test("a method that only exists for the Python host is notSupported and answers not handled", () =>
+test("glue that takes or returns a PyObject is an exposed method to port, notImplemented like any other", () =>
 {
+    // Tr2Sprite2dPolygon_Blue.cpp:401-445: "AppendTriangles" maps PyAppendTriangles( PyObject* self, PyObject* args ).
     const source = render([], [
-        { name: "GetNative", target: "GetNative", macro: "MAP_METHOD_AND_WRAP", returnType: "PyObject*", parameters: [] },
+        { name: "AppendTriangles", target: "PyAppendTriangles", macro: "MAP_METHOD_AND_WRAP", returnType: "PyObject*",
+            parameters: [ { type: "PyObject*", name: "self" }, { type: "PyObject*", name: "args" } ] },
         { name: "IsReady", target: "IsReady", macro: "MAP_METHOD_AND_WRAP", returnType: "bool", parameters: [ { type: "PyObject*", name: "arg" } ] },
         { name: "Reset", target: "Reset", macro: "MAP_METHOD_AND_WRAP", returnType: "void", parameters: [] }
     ]);
-    const notSupported = name => new RegExp(` \\* @notSupported it takes or returns a Python object, which JavaScript has no counterpart for\\n   \\*\\/\\n  ${name}\\(\\.\\.\\.args\\)\\n  \\{\\n`);
-    assert.match(source, notSupported("GetNative"));
-    assert.match(source, /  GetNative\(\.\.\.args\)\n  \{\n    return null;\n  \}/);
-    assert.match(source, notSupported("IsReady"));
-    assert.match(source, /  IsReady\(\.\.\.args\)\n  \{\n    return false;\n  \}/);
+    assert.ok(!source.includes("@notSupported"), source);
+    assert.match(source, / \* @notImplemented\n   \* @renamed PyAppendTriangles\n   \*\/\n  AppendTriangles\(\.\.\.args\)\n  \{\n    throw new Error/);
+    assert.match(source, / \* @notImplemented\n   \*\/\n  IsReady\(\.\.\.args\)\n  \{\n    throw new Error/);
     assert.match(source, / \* @notImplemented\n   \*\/\n  Reset\(\.\.\.args\)\n  \{\n    throw new Error/);
 });
