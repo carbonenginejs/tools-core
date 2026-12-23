@@ -10,6 +10,23 @@ import { CjsToolAudioSource } from "./CjsToolAudioSource.js";
 import { CjsToolMusicSource } from "./CjsToolMusicSource.js";
 
 /** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+/** @typedef {import("../indexing/CjsToolIndex.js").CjsToolIndex} CjsToolIndex */
+/** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
+/** @typedef {import("../indexing/CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
+/** @typedef {import("../internal/CjsToolBuildCache.js").CjsToolBuildCache} CjsToolBuildCache */
+/** @typedef {import("./CjsToolAudioSource.js").CjsAudioLibraryDocument} CjsAudioLibraryDocument */
+
+/**
+ * The music source of one exact audio target, as
+ * `CjsToolAudioRepository.OpenMusicTarget` opens it.
+ *
+ * @typedef {object} CjsToolMusicTarget
+ * @property {CjsToolMusicSource} music The music source.
+ * @property {string} sourceTarget Resolved target identifier.
+ * @property {string} sourceGame The target's game.
+ * @property {string} sourceProvider The target's provider.
+ * @property {string} sourceBuild Exact build.
+ */
 
 /**
  * Opens exact-build prepared audio libraries and their indexed byte sources.
@@ -49,10 +66,10 @@ export class CjsToolAudioRepository
      * Creates an exact-build audio repository over shared cache and indexes.
      *
      * @param {object} [options={}] Repository services and settings.
-     * @param {?object} [options.memory=null] Service build cache, such as `CjsToolBuildCache`, that holds the
-     * opened libraries; a plain Map when null.
+     * @param {?CjsToolBuildCache} [options.memory=null] Service build cache, such as `CjsToolBuildCache`, that
+     * holds the opened libraries; a plain Map when null.
      * @param {CjsToolCache} [options.cache=new CjsToolCache()] Shared cache holding the prepared libraries.
-     * @param {object} options.indexes Index authority with `OpenTarget` and `ResolveTargetBuild`, such as
+     * @param {CjsToolIndex} options.indexes Index authority with `OpenTarget` and `ResolveTargetBuild`, such as
      * `CjsToolIndex`.
      * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()] Registry that resolves targets.
      * @param {?string} [options.defaultLanguage=null] Default audio language, lower-cased; `en-us` drives
@@ -174,8 +191,7 @@ export class CjsToolAudioRepository
      *
      * @param {string} target Target identifier; it must support the `audio` library.
      * @param {string|number} build Exact build, or an alias such as `latest`.
-     * @returns {Promise<Readonly<{music: CjsToolMusicSource, sourceTarget: string, sourceGame: string,
-     * sourceProvider: string, sourceBuild: string}>>} The music source and the exact target identity.
+     * @returns {Promise<Readonly<CjsToolMusicTarget>>} The music source and the exact target identity.
      * @throws {Error} When no music library is configured (with `statusCode` 404), or the target does not
      * resolve or support audio.
      */
@@ -335,7 +351,7 @@ export class CjsToolAudioRepository
      *
      * @param {CjsToolTarget} target Resolved audio target.
      * @param {{build: string, client: ?string}} sourceIdentity Exact build and its client.
-     * @returns {Promise<object>} the installed library document
+     * @returns {Promise<CjsAudioLibraryDocument>} the installed library document
      */
     async #AutoPrepareLibrary(target, sourceIdentity)
     {
@@ -411,9 +427,9 @@ export class CjsToolAudioRepository
      *
      * @param {CjsToolTarget} target Resolved audio target.
      * @param {{build: string, client: ?string}} sourceIdentity Exact build and its client.
-     * @param {object} library Prepared audio-library document.
-     * @param {object} source Indexed byte source the banks are fetched from.
-     * @returns {Promise<object>} The materialized library document.
+     * @param {CjsAudioLibraryDocument} library Prepared audio-library document.
+     * @param {CjsToolIndexSource|CjsToolIndexOverlaySource} source Indexed byte source the banks are fetched from.
+     * @returns {Promise<CjsAudioLibraryDocument>} The materialized library document.
      */
     async #MaterializeLibrary(target, sourceIdentity, library, source)
     {

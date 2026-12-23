@@ -3,6 +3,7 @@ import { CjsToolTargetRegistry } from "../target/CjsToolTargetRegistry.js";
 import * as utils from "../utils.js";
 
 /** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+/** @typedef {import("./CjsToolAudioSource.js").CjsAudioLibraryDocument} CjsAudioLibraryDocument */
 
 /**
  * Front-facing audio-library build tool: every build names an audio-capable
@@ -62,7 +63,7 @@ export class CjsToolAudio
      * @param {string} [options.sourceGame] Game the target must use.
      * @param {string} [options.sourceProvider] Provider the target must use.
      * @param {string|number} options.sourceBuild Exact build the library comes from.
-     * @returns {object} The validated audio-library document.
+     * @returns {CjsAudioLibraryDocument} The validated audio-library document.
      * @throws {Error} When the target does not resolve or does not support audio.
      * @throws {TypeError} When the source build is not exact.
      */
@@ -91,7 +92,7 @@ export class CjsToolAudio
      * registry.
      *
      * @param {object} [options={}] Build options, as `Build` takes them.
-     * @returns {object} The validated audio-library document.
+     * @returns {CjsAudioLibraryDocument} The validated audio-library document.
      */
     static build(options = {})
     {

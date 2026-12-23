@@ -1,3 +1,5 @@
+/** @typedef {import("./CjsToolAudioRepository.js").CjsToolAudioRepository} CjsToolAudioRepository */
+
 /**
  * Supplies indexed audio-library paths to the generic prefetch executor.
  */
@@ -11,7 +13,8 @@ export class CjsToolAudioPrefetch
      * libraries.
      *
      * @param {object} [options={}] Prefetch services.
-     * @param {object} options.audio Facade with `OpenTarget(target, build)`, such as `CjsToolAudioRepository`.
+     * @param {CjsToolAudioRepository} options.audio Facade with `OpenTarget(target, build)`, such as
+     * `CjsToolAudioRepository`.
      * @throws {TypeError} When `audio` cannot open target libraries.
      */
     constructor({ audio } = {})

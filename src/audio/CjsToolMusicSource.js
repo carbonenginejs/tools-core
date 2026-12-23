@@ -5,6 +5,37 @@ import {
     installMusicLibrary,
 } from "@carbonenginejs/runtime/audio/library";
 
+/**
+ * One song of a music library, as this source reads it.
+ *
+ * @typedef {object} CjsMusicLibrarySong
+ * @property {string} id The song's identifier within its playlist.
+ * @property {string} name The song's display name.
+ * @property {string} [url] Where the song can be fetched.
+ * @property {string} [path] The song's file, relative to the music root.
+ */
+
+/**
+ * One playlist of a music library, as this source reads it.
+ *
+ * @typedef {object} CjsMusicLibraryPlaylist
+ * @property {string} id The playlist's identifier.
+ * @property {string} name The playlist's display name.
+ * @property {string} [author] The playlist's author; the library's when absent.
+ * @property {string} [version] The playlist's version; the library's when absent.
+ * @property {CjsMusicLibrarySong[]} songs The playlist's songs.
+ */
+
+/**
+ * The music-library document `installMusicLibrary` validates: the fields this source reads.
+ *
+ * @typedef {object} CjsMusicLibraryDocument
+ * @property {string} name The library's name.
+ * @property {string} version The library's version.
+ * @property {string} [author] The library's author.
+ * @property {CjsMusicLibraryPlaylist[]} playlists The library's playlists.
+ */
+
 const AUDIO_MEDIA_TYPES = Object.freeze({
     ".flac": "audio/flac",
     ".m4a": "audio/mp4",
@@ -31,7 +62,7 @@ export class CjsToolMusicSource
      * Creates a source over one caller-owned catalog and local music root.
      *
      * @param {object} options Source options.
-     * @param {object} options.library Runtime audio-library document.
+     * @param {CjsMusicLibraryDocument} options.library Music-library document, validated by `installMusicLibrary`.
      * @param {string} options.directory Local music root.
      */
     constructor({ library, directory } = {})

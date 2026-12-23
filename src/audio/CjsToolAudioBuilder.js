@@ -3,6 +3,9 @@ import {
 } from "@carbonenginejs/runtime/audio/library-builder";
 import { CjsToolTargetRegistry } from "../target/CjsToolTargetRegistry.js";
 
+/** @typedef {import("@carbonenginejs/runtime/audio/library").CjsAudioLibrary} CjsAudioLibrary */
+/** @typedef {import("./CjsToolAudioSource.js").CjsAudioLibraryDocument} CjsAudioLibraryDocument */
+
 const TargetRegistry = new CjsToolTargetRegistry();
 
 /**
@@ -28,7 +31,7 @@ export class CjsToolAudioBuilder extends CjsAudioLibraryBuilder
      * @param {object} [context={}] Target policy.
      * @param {CjsToolTargetRegistry} [context.targets] Registry that resolves the source target; the default
      * registry when absent.
-     * @returns {object} The validated audio-library document.
+     * @returns {CjsAudioLibraryDocument} The validated audio-library document.
      * @throws {TypeError} When a source target is named and `targets` is not a `CjsToolTargetRegistry`.
      * @throws {Error} When the named target does not resolve or does not support audio.
      */
@@ -48,7 +51,7 @@ export class CjsToolAudioBuilder extends CjsAudioLibraryBuilder
      * @param {object} [context={}] Target policy.
      * @param {CjsToolTargetRegistry} [context.targets] Registry that resolves the source target; the default
      * registry when absent.
-     * @returns {Promise<object>} The validated audio-library document.
+     * @returns {Promise<CjsAudioLibraryDocument>} The validated audio-library document.
      * @throws {TypeError} When a source target is named and `targets` is not a `CjsToolTargetRegistry`.
      * @throws {Error} When the named target does not resolve or does not support audio.
      */
@@ -68,7 +71,7 @@ export class CjsToolAudioBuilder extends CjsAudioLibraryBuilder
      * @param {object} [context={}] Target policy.
      * @param {CjsToolTargetRegistry} [context.targets] Registry that resolves the source target; the default
      * registry when absent.
-     * @returns {Promise<object>} The hydrated audio library.
+     * @returns {Promise<CjsAudioLibrary>} The hydrated audio library.
      * @throws {TypeError} When a source target is named and `targets` is not a `CjsToolTargetRegistry`.
      * @throws {Error} When the named target does not resolve or does not support audio.
      */

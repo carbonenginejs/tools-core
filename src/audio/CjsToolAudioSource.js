@@ -7,6 +7,26 @@ import {
 
 import * as utils from "../utils.js";
 
+/** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
+/** @typedef {import("../indexing/CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
+/** @typedef {import("./CjsToolMusicSource.js").CjsToolMusicSource} CjsToolMusicSource */
+
+/**
+ * The fields of a schema-v2 audio-library document that tools-core reads.
+ * The runtime's `validateAudioLibraryDocument` checks the whole document.
+ *
+ * @typedef {object} CjsAudioLibraryDocument
+ * @property {"carbonenginejs.audioLibrary"} schema Document schema.
+ * @property {2} schemaVersion Document schema version.
+ * @property {Object<string, object|Array<object>>} media Individual source records keyed by media ID.
+ * @property {Object<string, object>} banks Original banks keyed by `bankID:languageID`.
+ * @property {Object<string, object|Array<object>>} [embeddedMedia] Media inside an original bank,
+ *   keyed by media ID.
+ * @property {Object<string, Array<string>>} [eventMedia] Media IDs reachable from each event.
+ * @property {string} [eventMediaLanguage] Language the event media was chosen for.
+ * @property {object} [music] Authored music graph.
+ */
+
 const OPAQUE_MEDIA_TYPE = "application/octet-stream";
 
 /**
@@ -38,7 +58,7 @@ export class CjsToolAudioSource
      * Validates a prepared v2 audio-library document: the runtime document
      * check, then the music graph against the media tables.
      *
-     * @param {object} library Audio-library document.
+     * @param {CjsAudioLibraryDocument} library Audio-library document.
      * @returns {boolean} Always true; an invalid document throws.
      * @throws {TypeError} When the document is not a valid schema-v2 audio library.
      */
@@ -54,11 +74,12 @@ export class CjsToolAudioSource
      * source keeps its own library built from that data.
      *
      * @param {object} [options={}] Source inputs.
-     * @param {object} options.library Audio-library document.
-     * @param {object} options.source Indexed byte source with `Fetch(path)` or `FetchAudio(path, record)`.
+     * @param {CjsAudioLibraryDocument} options.library Audio-library document.
+     * @param {CjsToolIndexSource|CjsToolIndexOverlaySource} options.source Indexed byte source with `Fetch(path)`
+     * or `FetchAudio(path, record)`.
      * @param {?string} [options.defaultLanguage=null] Preferred language; the library's event-media language
      * when null.
-     * @param {?object} [options.music=null] Music source with playlist and song reads, such as
+     * @param {?CjsToolMusicSource} [options.music=null] Music source with playlist and song reads, such as
      * `CjsToolMusicSource`, exposed beside the library.
      * @throws {TypeError} When the library is invalid, `source` cannot fetch, or `music` lacks playlist and song
      * reads.
