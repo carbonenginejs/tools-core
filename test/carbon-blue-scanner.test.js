@@ -54,6 +54,32 @@ test("recovered default config carries the reconstructed families and portable o
     }
 });
 
+test("a method whose inline body opens and closes on its own line is declared, also right after an access specifier", () =>
+{
+    // Modeled on IBlueResMan.h:24-35, BlackWriter.h:24 and AudManager.h:99.
+    const parsed = scanner.__test.parseHeaderFile(`
+        struct IBlueResManNotifications
+        {
+            virtual void OnResourceCreated( void* ) {}
+            virtual void OnResourceFromCache( void* ) {}
+        };
+        class BlackWriter
+        {
+        public:
+            const std::vector<std::string> GetStrings() { return m_strings; }
+            int GetStateValue() const { return static_cast<int>( GetState() ); }
+            BlackWriter()
+                : m_x( 0 ),
+                  m_y( 1 )
+            {
+            }
+        };
+    `, "BlackWriter.h");
+    const methods = name => parsed.classes.find(item => item.name === name).methods.map(item => item.name);
+    assert.deepEqual(methods("IBlueResManNotifications"), [ "OnResourceCreated", "OnResourceFromCache" ]);
+    assert.deepEqual(methods("BlackWriter"), [ "GetStrings", "GetStateValue" ]);
+});
+
 test("a template's EXPOSURE_BEGIN_IMP block is the class its class id names", () =>
 {
     // Modeled on BlueDict.h:283-326: the template exposes under GetDictClsid(), which is blue.Dict.

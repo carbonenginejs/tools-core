@@ -1937,6 +1937,29 @@ function maskRanges(text, ranges)
     return result;
 }
 
+/**
+ * Where a declaration's inline body opens, when the body also closes on the same line: the `{` after the parameter list and
+ * its qualifiers (const, override, final, noexcept), with braces balanced to the end of the line. -1 for anything else.
+ *
+ * @param {string} line One trimmed source line, ending in `}`.
+ * @returns {number} The index of the body's `{`, or -1.
+ */
+function sameLineBodyStart(line)
+{
+    const open = line.indexOf("(");
+    const close = open === -1 ? -1 : findMatchingParen(line, open);
+    if (close === -1) return -1;
+    const brace = line.indexOf("{", close);
+    if (brace === -1 || !/^[\s\w]*$/.test(line.slice(close + 1, brace))) return -1;
+    let depth = 0;
+    for (let k = brace; k < line.length; k++)
+    {
+        if (line[k] === "{") depth++;
+        else if (line[k] === "}" && --depth === 0) return k === line.length - 1 ? brace : -1;
+    }
+    return -1;
+}
+
 function parseMethodDeclarations(body, source, baseLine = 1)
 {
     // Nested struct methods have their own owner record. Mask those bodies
@@ -1997,7 +2020,10 @@ function parseMethodDeclarations(body, source, baseLine = 1)
         // The empty body is not a detail. It is what tells a port that the
         // method exists and does nothing by default, rather than not existing.
         const next = (lines[last + 1] ?? "").trim();
-        const inlineBody = line.endsWith("{") || next.startsWith("{");
+        // The body can also open and close on the declaration's own line, `virtual void OnShutdown() {}` or
+        // `int GetStateValue() const { return ...; }` (BlueAsyncRes.h:123, AudManager.h:99), which ends in `}`.
+        const sameLineBody = !line.endsWith(";") && line.endsWith("}") ? sameLineBodyStart(line) : -1;
+        const inlineBody = line.endsWith("{") || next.startsWith("{") || sameLineBody !== -1;
 
         if (!line.endsWith(";") && !inlineBody) continue;
 
@@ -2007,12 +2033,13 @@ function parseMethodDeclarations(body, source, baseLine = 1)
         // exactly like calls.
         if (!line.endsWith(";"))
         {
+            // An access specifier (`public:`) also ends in a colon, and is no initialiser list.
             const previous = (lines[start - 1] ?? "").trim();
-            if (/[,:]$/.test(previous)) continue;
+            if (/[,:]$/.test(previous) && !/^(public|protected|private)\s*:$/.test(previous)) continue;
             if (!/\s/.test(line.slice(0, line.indexOf("(")).trim())) continue;
         }
 
-        const signature = line.replace(/\{$/, "").replace(/;$/, "").trim();
+        const signature = (sameLineBody === -1 ? line : line.slice(0, sameLineBody)).replace(/\{$/, "").replace(/;$/, "").trim();
         const open = signature.indexOf("(");
         const close = findMatchingParen(signature, open);
         if (open === -1 || close === -1) continue;
