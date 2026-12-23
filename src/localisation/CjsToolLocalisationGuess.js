@@ -36,6 +36,8 @@
  * A name that translates to nothing at all is not emitted.
  */
 
+/** @typedef {import("./CjsToolLocalisation.js").CjsToolLocalisationSource} CjsToolLocalisationSource */
+
 /**
  * Local vocabulary the reference source does not contain.
  *
@@ -190,7 +192,8 @@ const CJK = /[㐀-䶿一-鿿豈-﫿]/u;
  * rather than items, and matching them inside an item name produced worse
  * readings than leaving the fragment untranslated.
  *
- * @param {object} source SDE source with `Table("types")`, whose types carry `name.zh` and `name.en`.
+ * @param {CjsToolLocalisationSource} source SDE source with `Table("types")`, whose types carry `name.zh` and
+ * `name.en`.
  * @returns {Promise<Map<string, string>>} English names keyed by Chinese name; the first type to use a
  * Chinese name wins.
  */
@@ -234,8 +237,8 @@ export async function BuildNameDictionary(source)
  *
  * Built per target, because two targets do not always rename to the same word.
  *
- * @param {object} localSource SDE source with `Table("types")` whose types carry `name.zh`.
- * @param {object} referenceSource SDE source with `Table("types")` whose types carry `name.en`.
+ * @param {CjsToolLocalisationSource} localSource SDE source with `Table("types")` whose types carry `name.zh`.
+ * @param {CjsToolLocalisationSource} referenceSource SDE source with `Table("types")` whose types carry `name.en`.
  * @returns {Promise<Map<string, string>>} English names keyed by the local source's Chinese names.
  */
 export async function BuildLocalDictionary(localSource, referenceSource)

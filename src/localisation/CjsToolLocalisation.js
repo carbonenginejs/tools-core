@@ -40,6 +40,18 @@
  * `bin/cjs-localisation-gaps.js` lists what is missing.
  */
 
+/** @typedef {import("../sde/CjsToolSdeDatabase.js").CjsToolSdeTable} CjsToolSdeTable */
+
+/**
+ * The SDE source an English-name service reads: a `CjsToolSdeSource`, or any
+ * object with the same `target`, `build` and `Table`.
+ *
+ * @typedef {object} CjsToolLocalisationSource
+ * @property {string} target Target id.
+ * @property {string} build Exact build.
+ * @property {function(string): CjsToolSdeTable} Table Opens one table by name.
+ */
+
 /** How an English name was arrived at. */
 export const NAME_SOURCES = Object.freeze({
     /** The source itself carried `en`. */
@@ -86,9 +98,10 @@ export class CjsToolLocalisation
     /**
      * Creates the English-name service for one SDE source.
      *
-     * @param {object} source     the source being served, with `target`, `build` and `Table(name)`
+     * @param {CjsToolLocalisationSource} source     the source being served, with `target`, `build` and `Table(name)`
      * @param {object} [options={}] Name sources beside the served one.
-     * @param {?object} [options.reference=null]  an English-carrying source to cross-reference, or null
+     * @param {?CjsToolLocalisationSource} [options.reference=null]  an English-carrying source to cross-reference,
+     *   or null
      * @param {?Map<number, (string|{en: string, note?: ?string})>} [options.manual=null]     hand-written names by
      *   type ID, or null; `ReadManualNames` builds it
      * @param {?Map<number, (string|{en: string, confidence?: ?string})>} [options.guesses=null]    machine-composed
@@ -255,7 +268,7 @@ export class CjsToolLocalisation
      * Reads one type record from a selected source and unwraps its payload
      * envelope.
      *
-     * @param {object} source SDE source with `Table(name)`.
+     * @param {CjsToolLocalisationSource} source SDE source with `Table(name)`.
      * @param {number} id Type ID.
      * @returns {Promise<?object>} The type record, or null when the source has none.
      */
