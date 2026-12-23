@@ -85,7 +85,7 @@ export class CjsToolPublicEsi
      *
      * @param {string} path - e.g. "/universe/ids"
      * @param {JsonValue} body - JSON-serialisable
-     * @returns {Promise<object|Array>} The decoded JSON response body.
+     * @returns {Promise<JsonValue>} The decoded JSON response body.
      * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
      *   `upstreamStatus` ESI gave.
      */
