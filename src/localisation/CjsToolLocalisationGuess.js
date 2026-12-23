@@ -189,6 +189,10 @@ const CJK = /[㐀-䶿一-鿿豈-﫿]/u;
  * Types only. Group names were tried and dropped: they translate categories
  * rather than items, and matching them inside an item name produced worse
  * readings than leaving the fragment untranslated.
+ *
+ * @param {object} source SDE source with `Table("types")`, whose types carry `name.zh` and `name.en`.
+ * @returns {Promise<Map<string, string>>} English names keyed by Chinese name; the first type to use a
+ * Chinese name wins.
  */
 export async function BuildNameDictionary(source)
 {
@@ -229,6 +233,10 @@ export async function BuildNameDictionary(source)
  * identity, indexed by the local name instead of the ID.
  *
  * Built per target, because two targets do not always rename to the same word.
+ *
+ * @param {object} localSource SDE source with `Table("types")` whose types carry `name.zh`.
+ * @param {object} referenceSource SDE source with `Table("types")` whose types carry `name.en`.
+ * @returns {Promise<Map<string, string>>} English names keyed by the local source's Chinese names.
  */
 export async function BuildLocalDictionary(localSource, referenceSource)
 {
@@ -262,7 +270,12 @@ export async function BuildLocalDictionary(localSource, referenceSource)
     return dictionary;
 }
 
-/** Merges dictionaries, first writer winning, for the substitution pass. */
+/**
+ * Merges dictionaries, first writer winning, for the substitution pass.
+ *
+ * @param {...Map<string, string>} dictionaries Dictionaries in priority order.
+ * @returns {Map<string, string>} A new dictionary holding every Chinese name once.
+ */
 export function MergeDictionaries(...dictionaries)
 {
     const merged = new Map();
@@ -280,6 +293,11 @@ export function MergeDictionaries(...dictionaries)
  *
  * Returns null when nothing could be translated, because a name that is still
  * entirely Chinese is not a guess, it is the input.
+ *
+ * @param {?string} chinese Chinese name.
+ * @param {Map<string, string>} dictionary English names keyed by Chinese name.
+ * @returns {?{text: string, confidence: string, method: string, untranslated: string[], coverage?: number}} The
+ * guess, its `composed` or `partial` confidence, how it was made, and any fragments left untranslated.
  */
 export function GuessEnglishName(chinese, dictionary)
 {

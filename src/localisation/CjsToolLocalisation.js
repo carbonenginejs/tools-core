@@ -84,10 +84,15 @@ export class CjsToolLocalisation
     #crosswalk = null;
 
     /**
-     * @param source     the source being served
-     * @param reference  an English-carrying source to cross-reference, or null
-     * @param manual     hand-written names by type ID, or null
-     * @param guesses    machine-composed names by type ID, or null
+     * Creates the English-name service for one SDE source.
+     *
+     * @param {object} source     the source being served, with `target`, `build` and `Table(name)`
+     * @param {object} [options={}] Name sources beside the served one.
+     * @param {?object} [options.reference=null]  an English-carrying source to cross-reference, or null
+     * @param {?Map<number, (string|{en: string, note?: ?string})>} [options.manual=null]     hand-written names by
+     *   type ID, or null; `ReadManualNames` builds it
+     * @param {?Map<number, (string|{en: string, confidence?: ?string})>} [options.guesses=null]    machine-composed
+     *   names by type ID, or null; `ReadGuessedNames` builds it
      */
     constructor(source, { reference = null, manual = null, guesses = null } = {})
     {
@@ -98,7 +103,12 @@ export class CjsToolLocalisation
         this.#crosswalk = null;
     }
 
-    /** Whether this source can answer in English at all, and from where. */
+    /**
+     * Whether this source can answer in English at all, and from where.
+     *
+     * @returns {{target: string, build: string, reference: ?{target: string, build: string}, manualNames: number}}
+     * The served source, the reference source (null when there is none), and how many hand-written names exist.
+     */
     Describe()
     {
         return {
@@ -117,6 +127,13 @@ export class CjsToolLocalisation
      * `published` is returned untouched when the source has it, so this costs
      * nothing on a source that carries English. Returns null only when no
      * English name exists anywhere, which is a real answer and not an error.
+     *
+     * @param {number|string} typeID Type ID.
+     * @param {?object} [record=null] The type's row from the served source; read from it when null.
+     * @param {object} [options={}] Answer options.
+     * @param {boolean} [options.allowGuess=true] Fall back to a machine-composed name.
+     * @returns {Promise<?{text: string, source: string, evidence: ?string, referenceBuild?: string,
+     *   confidence?: ?string}>} The name and how it was arrived at, or null when none exists.
      */
     async English(typeID, record = null, { allowGuess = true } = {})
     {
@@ -166,6 +183,9 @@ export class CjsToolLocalisation
      *
      * Last, always. A guess exists so that 8000 types read as something rather
      * than as nothing, and it must never displace a name someone verified.
+     *
+     * @param {number} id Type ID.
+     * @returns {?{text: string, source: string, evidence: null, confidence: ?string}} The guessed name, or null.
      */
     #Guess(id)
     {
@@ -186,6 +206,11 @@ export class CjsToolLocalisation
      *
      * The input to filling the gap by hand: `bin/cjs-localisation-gaps.js`
      * formats it, and nothing else in the service needs it.
+     *
+     * @param {object} [options={}] Listing options.
+     * @param {boolean} [options.publishedOnly=true] Skip types that are not published.
+     * @returns {Promise<Array<{typeID: number, groupID: ?number, names: Object<string, string>}>>} Each unnamed type
+     *   with its group and the names it does carry.
      */
     async Gaps({ publishedOnly = true } = {})
     {
@@ -229,6 +254,10 @@ export class CjsToolLocalisation
     /**
      * Reads one type record from a selected source and unwraps its payload
      * envelope.
+     *
+     * @param {object} source SDE source with `Table(name)`.
+     * @param {number} id Type ID.
+     * @returns {Promise<?object>} The type record, or null when the source has none.
      */
     async #Row(source, id)
     {
@@ -256,16 +285,15 @@ function Evidence(localNames, foreignNames)
 }
 
 /**
- * Reads a manual name file into the map this service takes.
+ * Reads a guessed name file into the map this service takes.
  *
- * Keyed by type ID as a string, because JSON has no integer keys:
+ * The names sit under `names`, keyed by type ID as a string, each with its
+ * `en` text and the `confidence` of the guess. An entry whose key is not a
+ * positive safe integer, or that has no `en`, is skipped.
  *
- * ```json
- * { "85282": { "en": "Booster Mk III", "note": "one target only, named from its group" } }
- * ```
- *
- * Type IDs overlap between targets, so one file serves them all and a name
- * written once is not written twice.
+ * @param {?object} document Parsed guessed name document.
+ * @param {Object<string, {en: string, confidence?: string}>} [document.names] Guessed names by type ID.
+ * @returns {Map<number, {en: string, confidence: ?string}>} Guessed names by type ID.
  */
 export function ReadGuessedNames(document)
 {
@@ -285,6 +313,20 @@ export function ReadGuessedNames(document)
 
 /**
  * Reads a manual name file into the map this service takes.
+ *
+ * Keyed by type ID as a string, because JSON has no integer keys:
+ *
+ * ```json
+ * { "85282": { "en": "Booster Mk III", "note": "one target only, named from its group" } }
+ * ```
+ *
+ * Type IDs overlap between targets, so one file serves them all and a name
+ * written once is not written twice. A value may also be the bare English
+ * string; an entry whose key is not a positive safe integer, or that has no
+ * text, is skipped.
+ *
+ * @param {?Object<string, (string|{en: string, note?: string})>} document Parsed manual name document.
+ * @returns {Map<number, {en: string, note: ?string}>} Hand-written names by type ID.
  */
 export function ReadManualNames(document)
 {
