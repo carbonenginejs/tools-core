@@ -20,10 +20,13 @@ import { CreateQueryIndexes, HasQueryIndexes } from "./CjsToolSdeQueryIndexes.js
  *   `iterate` execute it.
  * @property {function(string): BetterSqlite3Database} exec Runs SQL that returns no rows.
  * @property {function(string): unknown} pragma Runs one PRAGMA and answers its result.
- * @property {function(Function): Function} transaction Wraps a function so that each call runs in one
- *   transaction.
- * @property {function(string, object, Function): BetterSqlite3Database} function Registers a user-defined
- *   SQL function.
+ * @property {function(function(...Array<object>): number): function(...Array<object>): number} transaction
+ *   Wraps a function so that each call runs in one transaction; the wrapper takes the same arguments and
+ *   answers the same result. The functions tools-core wraps take no argument or one array of records, and
+ *   answer a count of rows written.
+ * @property {function(string, object, function(string, number): number): BetterSqlite3Database} function
+ *   Registers a user-defined SQL function under a name, with its options; the one tools-core registers takes
+ *   a text and an integer and answers an integer.
  * @property {function(): BetterSqlite3Database} close Closes the database.
  */
 
@@ -634,8 +637,13 @@ export class CjsToolSdeDatabase
     }
 
     /**
-     * Coordinates SDE repository initialize behavior against current immutable
-     * source evidence.
+     * Writes the tools-core schema into the database `create` opened.
+     *
+     * Turns foreign keys on, stamps `user_version` with `DATABASE_VERSION`, and
+     * creates the `sde_metadata`, `sde_tables` and `sde_rows` tables and the
+     * `sde_rows_search_name` index, each only where it is missing.
+     *
+     * @returns {Promise<void>} Settles when the schema is in place.
      */
     async #Initialize()
     {
@@ -670,8 +678,15 @@ export class CjsToolSdeDatabase
     }
 
     /**
-     * Coordinates SDE repository verify behavior against current immutable
-     * source evidence.
+     * Checks that an existing database is one this package writes, before
+     * `open` or `refresh` hands it out.
+     *
+     * Its `user_version` must be `DATABASE_VERSION`, and the `schema` in its
+     * metadata must be `DATABASE_SCHEMA`.
+     *
+     * @returns {Promise<void>} Settles when both match.
+     * @throws {Error} When the `user_version` is not `DATABASE_VERSION`.
+     * @throws {Error} When the stored schema is not `DATABASE_SCHEMA`.
      */
     async #Verify()
     {
@@ -693,8 +708,7 @@ export class CjsToolSdeDatabase
     }
 
     /**
-     * Coordinates SDE repository import table behavior against current immutable
-     * source evidence.
+     * Imports one JSON Lines archive entry as one table.
      *
      * Registers the table, inserts one row per JSON Lines record keyed by its
      * `_key`, `_recordId`, `id` or line number, and stores the row count.
@@ -753,8 +767,7 @@ export class CjsToolSdeDatabase
     }
 
     /**
-     * Coordinates SDE repository import records behavior against current
-     * immutable source evidence.
+     * Imports one table of decoded records.
      *
      * Registers the table, inserts one row per record under the caller's key,
      * and stores the row count.

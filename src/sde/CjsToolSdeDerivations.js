@@ -32,6 +32,17 @@ import { CjsToolSde } from "./CjsToolSde.js";
 import { BuildDnaIndex } from "./CjsToolSdeDnaIndex.js";
 import { BuildMapIndex, MAP_INDEX_TABLES } from "../map/CjsToolMapIndex.js";
 
+/** @typedef {import("./CjsToolSdeDatabase.js").CjsToolSdeDatabase} CjsToolSdeDatabase */
+
+/**
+ * One derived artifact `RunDerivations` wrote beside a database.
+ *
+ * @typedef {object} CjsToolSdeDerivationRecord
+ * @property {string} name The derivation's registered name.
+ * @property {number} version The derivation's version token.
+ * @property {string} file The artifact's path.
+ */
+
 /**
  * The register.
  *
@@ -112,10 +123,11 @@ const INPUT_TABLES = Object.freeze([
  * back because a derivation threw would lose the expensive artifact to protect
  * the cheap one.
  *
- * @param {Object} database - the CjsToolSdeDatabase that just committed an import
- * @param {Object} [options]
- * @param {Function} [options.onWarning] - called with a message per failure
- * @returns {Promise<Array>} one record per derivation written
+ * @param {CjsToolSdeDatabase} database - the CjsToolSdeDatabase that just committed an import
+ * @param {object} [options={}]
+ * @param {function(string): void} [options.onWarning] - called with a message per failure
+ * @returns {Promise<ReadonlyArray<CjsToolSdeDerivationRecord>>} one frozen record per derivation written,
+ *     in register order; empty when the input tables or the metadata cannot be read
  */
 export async function RunDerivations(database, options = {})
 {

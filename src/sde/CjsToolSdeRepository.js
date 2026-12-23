@@ -325,8 +325,7 @@ export class CjsToolSdeRepository
     }
 
     /**
-     * Coordinates SDE repository open behavior against current immutable source
-     * evidence.
+     * Opens the SDE source for one resolved build.
      *
      * Opens the prepared database, adding missing query indexes, or prepares
      * it through the target's own channel. When preparation fails it falls back

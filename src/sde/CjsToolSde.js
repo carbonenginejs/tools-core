@@ -1006,9 +1006,10 @@ function RequireExisting(value, label)
  * An error about the caller's selection rather than the service, coded so a
  * route can answer it as the client's mistake: CJS_SDE_NOT_FOUND (404) or
  * CJS_SDE_AMBIGUOUS (409). Uncoded, it would reach the proxy as a 500.
- * @param {String} message
- * @param {String} code
- * @returns {Error}
+ *
+ * @param {string} message The error's message.
+ * @param {string} code The selection code, `CJS_SDE_NOT_FOUND` or `CJS_SDE_AMBIGUOUS`.
+ * @returns {Error} The error, with `code` set, for the caller to throw.
  */
 function SelectionError(message, code)
 {

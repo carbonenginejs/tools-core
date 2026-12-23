@@ -34,6 +34,7 @@
  */
 
 /** @typedef {import("../utils.js").JsonValue} JsonValue */
+/** @typedef {import("./CjsToolSde.js").CjsToolSde} CjsToolSde */
 
 /**
  * One hull `ListDnaHulls` lists: a type with a hull graphic.
@@ -53,6 +54,82 @@
  * @typedef {object} CjsToolSdeBaseGraphic
  * @property {number} graphicID The graphic's `_key`.
  * @property {string} iconFolder The graphic's icon folder, as published.
+ */
+
+/**
+ * What `ListDnaHulls` answers.
+ *
+ * @typedef {object} CjsToolSdeHullList
+ * @property {number} total How many hulls are listed.
+ * @property {Array<CjsToolSdeHull>} hulls Every type with a hull graphic, by DNA, then by type ID.
+ * @property {Object<string, CjsToolSdeBaseGraphic>} graphics The icon graphic of each listed DNA that has one,
+ *   keyed by DNA.
+ */
+
+/**
+ * One record of the DNA index: a bare hull, or one skin on one type.
+ *
+ * @typedef {object} CjsToolSdeDnaEntry
+ * @property {string} base The DNA's three positional segments, `hull:faction:race`.
+ * @property {string|null} material The `material?` clause's body, or null.
+ * @property {string|null} pattern The `pattern?` clause's body, or null.
+ * @property {string|null} resPathInsert The `respathinsert?` clause's body, or null.
+ * @property {number} typeID The type wearing the DNA.
+ * @property {number|null} skinID The skin, or null for a bare hull.
+ * @property {string} dna The whole DNA.
+ * @property {JsonValue} visibleTranquility True for a bare hull; for a skin, the skin record's own
+ *   `visibleTranquility`, or null when it has none.
+ * @property {JsonValue} visibleSerenity True for a bare hull; for a skin, the skin record's own
+ *   `visibleSerenity`, or null when it has none.
+ */
+
+/**
+ * The document `BuildDnaIndex` builds. Each lookup map holds one indexed value per key and the positions in
+ * `entries` of the records carrying it, sorted.
+ *
+ * @typedef {object} CjsToolSdeDnaIndexDocument
+ * @property {string} schema Always `carbon.dnaIndex`.
+ * @property {number} schemaVersion The document version, 2.
+ * @property {number|null} build The build of the source it was built from, or null.
+ * @property {Array<CjsToolSdeDnaEntry>} entries Every record.
+ * @property {Object<string, Array<number>>} bases Records by base.
+ * @property {Object<string, Array<number>>} hulls Records by hull segment.
+ * @property {Object<string, Array<number>>} factions Records by faction segment.
+ * @property {Object<string, Array<number>>} races Records by race segment.
+ * @property {Object<string, Array<number>>} patterns Records by pattern name.
+ * @property {Object<string, Array<number>>} materials Records by material, from either clause.
+ * @property {Object<string, Array<number>>} inserts Records by resource path insert.
+ * @property {Object<string, CjsToolSdeBaseGraphic>} graphics The icon graphic of each base, keyed by base.
+ */
+
+/**
+ * One record `QueryDnaIndex` matched, with how well the query accounts for it.
+ *
+ * @typedef {object} CjsToolSdeDnaMatch
+ * @property {string} base The DNA's three positional segments, `hull:faction:race`.
+ * @property {string|null} material The `material?` clause's body, or null.
+ * @property {string|null} pattern The `pattern?` clause's body, or null.
+ * @property {string|null} resPathInsert The `respathinsert?` clause's body, or null.
+ * @property {number} typeID The type wearing the DNA.
+ * @property {number|null} skinID The skin, or null for a bare hull.
+ * @property {string} dna The whole DNA.
+ * @property {JsonValue} visibleTranquility As on the index record.
+ * @property {JsonValue} visibleSerenity As on the index record.
+ * @property {boolean} exact Whether the match is exact.
+ * @property {number} extra The clauses the record carries that the query did not name.
+ * @property {number} matched The clauses the record carries that the query named.
+ */
+
+/**
+ * What `QueryDnaIndex` answers.
+ *
+ * @typedef {object} CjsToolSdeDnaQueryResult
+ * @property {string} query The query, trimmed and lower-cased.
+ * @property {number} total How many records matched, before the limit.
+ * @property {boolean} truncated Whether the limit cut the matches.
+ * @property {Object<string, CjsToolSdeBaseGraphic>} [graphics] The icon graphic of each base on the page, keyed
+ *   by base; absent for an empty query.
+ * @property {Array<CjsToolSdeDnaMatch>} matches The page of matches, exact ones first.
  */
 
 /** A clause segment: a name, `?`, and a `;`-joined body. */
@@ -120,8 +197,8 @@ export function SplitDna(dna)
 /**
  * Builds the reverse index over an already-loaded `CjsToolSde`.
  *
- * @param {Object} sde - a CjsToolSde holding the prepared tables
- * @returns {Object} the index document
+ * @param {CjsToolSde} sde - a CjsToolSde holding the prepared tables
+ * @returns {CjsToolSdeDnaIndexDocument} the index document
  */
 export function BuildDnaIndex(sde)
 {
@@ -279,32 +356,6 @@ export function BuildDnaIndex(sde)
 }
 
 /**
- * Answers a query against a built index.
- *
- * Resolution is by lookup rather than by guessing at the shape of the input.
- * The index already holds every base, hull, faction, race and pattern name, so
- * "is this part of a DNA" is exact membership and there is no heuristic to get
- * wrong:
- *
- *   contains a colon   DNA-shaped: match the base, then the clauses by name
- *   no colon           tested against all four segment maps
- *
- * A term legitimately matches several: `amarr` is a race and part of many
- * faction names. Every match is returned, because the caller knows which they
- * meant and this does not.
- *
- * A match is **exact** when the query names the same clauses the DNA carries,
- * with the same bodies — not when the strings are equal, which they need not be
- * for two spellings of one DNA.
- *
- * @param {Object} index - a document from `BuildDnaIndex`
- * @param {String} query
- * @param {Object} [options]
- * @param {Number} [options.limit=40] - most matches returned
- * @returns {Object} `{ query, total, truncated, matches: [{ base, mesh, pattern,
- *                      resPathInsert, typeID, skinID, dna, exact }] }`
- */
-/**
  * Every hull this source can draw, named.
  *
  * A browser needs one request answering "what can this source draw, and what is
@@ -327,9 +378,9 @@ export function BuildDnaIndex(sde)
  * reverse map from a DNA to identity, and a name per entry would also be carried
  * by the thousands of skin entries that have no use for one.
  *
- * @param {Object} index - a built DNA index, for the per-base graphics
- * @param {Object} sde - the CjsToolSde it was built from
- * @returns {Object} `{ total, hulls, graphics }`
+ * @param {CjsToolSdeDnaIndexDocument} index - a built DNA index, for the per-base graphics
+ * @param {CjsToolSde} sde - the CjsToolSde it was built from
+ * @returns {CjsToolSdeHullList} `{ total, hulls, graphics }`
  */
 export function ListDnaHulls(index, sde)
 {
@@ -375,14 +426,22 @@ export function ListDnaHulls(index, sde)
 /**
  * Queries indexed DNA records with exact matches first and a bounded result count.
  *
- * A query containing `:` is read as a DNA; anything else is tested against
- * every segment.
+ * A query containing `:` is read as a DNA: the base positionally, then the
+ * clauses by name, in any order. Anything else is tested against every
+ * segment. A term can match several: `amarr` is a race and part of many
+ * faction names. Every record it reaches is returned, because the caller knows
+ * which they meant and this does not.
  *
- * @param {object} index - a built DNA index
+ * A DNA-shaped match is **exact** when the base is whole and the query names
+ * the same clauses the DNA carries, with the same bodies — not when the strings
+ * are equal, which they need not be for two spellings of one DNA. A bare term's
+ * match is exact when the term is a whole indexed value.
+ *
+ * @param {CjsToolSdeDnaIndexDocument} index - a built DNA index
  * @param {string} query - a DNA, part of one, or a fragment of any segment
  * @param {object} [options={}]
  * @param {number|string} [options.limit=40] - most matches to return, at most 500
- * @returns {object} `query`, `total` (the count before the limit), `truncated`,
+ * @returns {CjsToolSdeDnaQueryResult} `query`, `total` (the count before the limit), `truncated`,
  *     `graphics` for each base on the page, and the page of `matches`; an empty
  *     query answers no matches and no `graphics`
  */
