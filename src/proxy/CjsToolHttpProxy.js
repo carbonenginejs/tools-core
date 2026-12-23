@@ -22,11 +22,13 @@ import { ReadDerivation } from "../sde/CjsToolSdeDerivations.js";
 import * as utils from "../utils.js";
 
 /** @typedef {import("../audio/CjsToolAudioRepository.js").CjsToolAudioRepository} CjsToolAudioRepository */
+/** @typedef {import("../audio/CjsToolAudioRepository.js").CjsToolMusicTarget} CjsToolMusicTarget */
 /** @typedef {import("../audio/CjsToolAudioSource.js").CjsToolAudioSource} CjsToolAudioSource */
 /** @typedef {import("../audio/CjsToolMusicSource.js").CjsToolMusicSource} CjsToolMusicSource */
 /** @typedef {import("../auth/CjsToolTokenFile.js").CjsToolTokenFile} CjsToolTokenFile */
 /** @typedef {import("../identity/CjsToolPublicIdentity.js").CjsToolPublicIdentity} CjsToolPublicIdentity */
 /** @typedef {import("../indexing/CjsToolIndex.js").CjsToolIndex} CjsToolIndex */
+/** @typedef {import("../indexing/CjsToolIndexBuildResolver.js").CjsToolIndexBuildReference} CjsToolIndexBuildReference */
 /** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
 /** @typedef {import("../indexing/CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
 /** @typedef {import("../internal/CjsToolBuildCache.js").CjsToolBuildCache} CjsToolBuildCache */
@@ -37,6 +39,7 @@ import * as utils from "../utils.js";
 /** @typedef {import("../skin/CjsToolSkinrStore.js").CjsToolSkinrStore} CjsToolSkinrStore */
 /** @typedef {import("../sof/CjsToolSofRepository.js").CjsToolSofRepository} CjsToolSofRepository */
 /** @typedef {import("../sof/CjsToolSofRepository.js").CjsToolSofCatalog} CjsToolSofCatalog */
+/** @typedef {import("../weapon/CjsToolWeaponBuilder.js").CjsToolWeaponLibrary} CjsToolWeaponLibrary */
 
 /**
  * One parsed `/{target}/{build}/{topic}/{path}` request route.
@@ -58,6 +61,29 @@ import * as utils from "../utils.js";
  * @property {string} store `resfiles` or `appfiles`.
  * @property {string} address Lower-case content address, shard first.
  * @property {string} checksum The md5 the address names.
+ */
+
+/**
+ * The exact build of each data facet behind one build reference.
+ *
+ * @typedef {object} CjsToolFacetBuilds
+ * @property {string} resources Exact resource build.
+ * @property {string|null} resourcesReason Why that resource build was chosen.
+ * @property {string|null} observedLatest The latest build upstream reported.
+ * @property {string|null} sde Exact SDE build, or null when no SDE answers.
+ * @property {string|null} sdeReason Why that SDE build was chosen, or why there is none.
+ * @property {string} [sdeSource] URL the SDE build was read from.
+ * @property {string} [sdeBorrowedFrom] Target whose SDE answers.
+ * @property {string} [sdeReleased] The SDE's release date.
+ * @property {string} [sdeError] Why the SDE build could not be resolved.
+ */
+
+/**
+ * The JSON body of a skill plan request.
+ *
+ * @typedef {object} CjsToolSkillPlanBody
+ * @property {string|Array<number|string|{typeID: (number|string)}>} [skills] Skill ids: a comma- or
+ *   space-separated string, or an array of ids or `{ typeID }` records.
  */
 
 export const TOOLS_SERVICE_PROTOCOL = "carbon.tools";
@@ -1411,7 +1437,7 @@ export class CjsToolHttpProxy
      * @param {{kind: string, playlistID?: string, songID?: string}} musicRequest
      *   The parsed music request: `music`, `music-library`, `music-playlist` or
      *   `music-song`.
-     * @param {CjsToolAudioSource|{music: CjsToolMusicSource, sourceTarget: string, sourceGame: string, sourceProvider: string, sourceBuild: string}} audio
+     * @param {CjsToolAudioSource|CjsToolMusicTarget} audio
      *   The opened audio target, or its music-only form.
      * @param {http.ServerResponse} response The response to write.
      * @throws {Error} When the source build is not exact, or a playlist or song
@@ -2092,8 +2118,8 @@ export class CjsToolHttpProxy
      * @param {string} target Public target id.
      * @param {string} build Build reference.
      * @param {string} [client] Client to resolve the resource build for.
-     * @returns {Promise<object>} The resource build resolution plus `builds`:
-     *   `resources`, `resourcesReason`, `observedLatest`, `sde` and
+     * @returns {Promise<CjsToolIndexBuildReference & {builds: CjsToolFacetBuilds}>} The resource build resolution
+     *   plus `builds`: `resources`, `resourcesReason`, `observedLatest`, `sde` and
      *   `sdeReason`, and when known `sdeSource`, `sdeBorrowedFrom`,
      *   `sdeReleased` or `sdeError`.
      * @throws {Error} When the resource build cannot be resolved.
@@ -3786,7 +3812,7 @@ export class CjsToolHttpProxy
      *   `skills`.
      * @param {URL} url The parsed request URL, for `lang` and `skills`.
      * @param {http.ServerResponse} response The response to write.
-     * @param {object|null} [body=null] The POST body, or null for a GET; its
+     * @param {CjsToolSkillPlanBody|null} [body=null] The POST body, or null for a GET; its
      *   `skills` is a comma- or space-separated string, or an array of ids or
      *   `{ typeID }` records.
      * @throws {TypeError} When a type id is not a positive safe integer.
@@ -4168,7 +4194,7 @@ export class CjsToolHttpProxy
      *
      * @param {string} target Public target id.
      * @param {string} build Build reference.
-     * @returns {Promise<object>} The `carbonenginejs.weaponLibrary` document.
+     * @returns {Promise<CjsToolWeaponLibrary>} The `carbonenginejs.weaponLibrary` document.
      * @throws {Error} When the SDE cannot be opened or the library cannot be
      *   built.
      */
