@@ -21,6 +21,45 @@ import { CjsToolLocalisation, ReadGuessedNames, ReadManualNames } from "../local
 import { ReadDerivation } from "../sde/CjsToolSdeDerivations.js";
 import * as utils from "../utils.js";
 
+/** @typedef {import("../audio/CjsToolAudioRepository.js").CjsToolAudioRepository} CjsToolAudioRepository */
+/** @typedef {import("../audio/CjsToolAudioSource.js").CjsToolAudioSource} CjsToolAudioSource */
+/** @typedef {import("../audio/CjsToolMusicSource.js").CjsToolMusicSource} CjsToolMusicSource */
+/** @typedef {import("../auth/CjsToolTokenFile.js").CjsToolTokenFile} CjsToolTokenFile */
+/** @typedef {import("../identity/CjsToolPublicIdentity.js").CjsToolPublicIdentity} CjsToolPublicIdentity */
+/** @typedef {import("../indexing/CjsToolIndex.js").CjsToolIndex} CjsToolIndex */
+/** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
+/** @typedef {import("../indexing/CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
+/** @typedef {import("../internal/CjsToolBuildCache.js").CjsToolBuildCache} CjsToolBuildCache */
+/** @typedef {import("../market/CjsToolMarketEsi.js").CjsToolMarketEsi} CjsToolMarketEsi */
+/** @typedef {import("../market/CjsToolPlexRate.js").CjsToolPlexRate} CjsToolPlexRate */
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeRepository} CjsToolSdeRepository */
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../skin/CjsToolSkinrStore.js").CjsToolSkinrStore} CjsToolSkinrStore */
+/** @typedef {import("../sof/CjsToolSofRepository.js").CjsToolSofRepository} CjsToolSofRepository */
+/** @typedef {import("../sof/CjsToolSofRepository.js").CjsToolSofCatalog} CjsToolSofCatalog */
+
+/**
+ * One parsed `/{target}/{build}/{topic}/{path}` request route.
+ *
+ * @typedef {object} CjsToolTargetRoute
+ * @property {string} target Lower-case target id.
+ * @property {string} build Lower-case build reference.
+ * @property {string|null} topic Lower-case topic, or null for the bare build
+ *   route.
+ * @property {string|null} path Decoded path after the topic, or null.
+ * @property {string|null} encodedPath The same path as the URL carried it, or
+ *   null.
+ */
+
+/**
+ * One parsed `/resfiles/{shard}/{name}` (or `/appfiles/...`) request route.
+ *
+ * @typedef {object} CjsToolAddressedRoute
+ * @property {string} store `resfiles` or `appfiles`.
+ * @property {string} address Lower-case content address, shard first.
+ * @property {string} checksum The md5 the address names.
+ */
+
 export const TOOLS_SERVICE_PROTOCOL = "carbon.tools";
 export const TOOLS_SERVICE_PROTOCOL_VERSION = 1;
 /**
@@ -132,7 +171,42 @@ export class CjsToolHttpProxy
 
     #skills = null;
 
-    /** Creates a versioned loopback adapter over optional resource and SOF services. */
+    /**
+     * Creates a versioned loopback adapter over optional resource and SOF services.
+     *
+     * At least one of the index, SOF, SDE and audio services is required.
+     * `capabilities` reports which route families are served.
+     *
+     * @param {object} [options={}] Services and limits; every service is
+     *   optional and null by default.
+     * @param {CjsToolBuildCache|null} [options.memory=null] Build cache that
+     *   expires per-build answers and guards each request; without it a few
+     *   recent builds are kept.
+     * @param {CjsToolIndex|null} [options.indexes=null] Index service; must
+     *   provide `Open`.
+     * @param {CjsToolSofRepository|null} [options.sof=null] SOF service; must
+     *   provide `OpenSource`, and needs an index service with `OpenTarget`.
+     * @param {CjsToolSdeRepository|null} [options.sde=null] SDE service; must
+     *   provide `OpenTarget`.
+     * @param {CjsToolSkinrStore|null} [options.skinrStore=null] Harvested SKINR
+     *   store; must provide `ListCards`.
+     * @param {CjsToolPlexRate|null} [options.plexRate=null] PLEX reference
+     *   price; must provide `Read`.
+     * @param {CjsToolMarketEsi|null} [options.market=null] Regional market
+     *   reader; must provide `Orders`.
+     * @param {CjsToolPublicIdentity|null} [options.identity=null] Public
+     *   character identity; must provide `Character`.
+     * @param {CjsToolAudioRepository|null} [options.audio=null] Audio service;
+     *   must provide `OpenTarget`.
+     * @param {{sso: CjsToolEveSso, tokens: CjsToolTokenFile}|null} [options.auth=null]
+     *   EVE SSO login and token storage.
+     * @param {number} [options.maxRequestBytes=1048576] Largest request body
+     *   accepted.
+     * @param {boolean} [options.addressedRedirects=false] Redirects resource
+     *   requests to their content address once the bytes are stored.
+     * @throws {TypeError} When a service lacks its required method, no core
+     *   service is given, or `maxRequestBytes` is not a positive safe integer.
+     */
     constructor({
         memory = null,
         indexes = null,
@@ -331,7 +405,13 @@ export class CjsToolHttpProxy
         Object.freeze(this);
     }
 
-    /** Creates, but does not start, a Node HTTP server for this adapter. */
+    /**
+     * Creates, but does not start, a Node HTTP server for this adapter.
+     *
+     * Each request goes to `Handle`; a failure becomes an error response.
+     *
+     * @returns {http.Server} The unstarted server.
+     */
     CreateServer()
     {
         return http.createServer((request, response) =>
@@ -343,7 +423,18 @@ export class CjsToolHttpProxy
         });
     }
 
-    /** Handles one local tools-core HTTP request. */
+    /**
+     * Handles one local tools-core HTTP request.
+     *
+     * With a build cache the whole request runs inside `memory.Run`, so no
+     * build it uses is retired while it is in progress.
+     *
+     * @param {http.IncomingMessage} request The incoming request.
+     * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
+     * @throws {Error} When a route fails; `CreateServer` turns this into an
+     *   error response.
+     */
     async Handle(request, response)
     {
         return this.memory
@@ -351,7 +442,18 @@ export class CjsToolHttpProxy
             : this.#HandleRequest(request, response);
     }
 
-    /** Dispatches a request while its build owners remain protected. */
+    /**
+     * Dispatches a request while its build owners remain protected.
+     *
+     * Only loopback connections are served. `OPTIONS` is answered for CORS;
+     * every other request is routed by method and path, and an unmatched one
+     * is answered 404.
+     *
+     * @param {http.IncomingMessage} request The incoming request.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When a route fails; a `TypeError` usually means a
+     *   malformed request.
+     */
     async #HandleRequest(request, response)
     {
         const url = new URL(request.url || "/", "http://tools-core.local");
@@ -1162,7 +1264,20 @@ export class CjsToolHttpProxy
         WriteJson(response, 404, { error: "Not found" });
     }
 
-    /** Serves exact-build audio libraries and selected media bytes. */
+    /**
+     * Serves exact-build audio libraries and selected media bytes.
+     *
+     * `library` answers the audio library JSON; `id/<media>` and
+     * `path/<path>` answer media bytes, honouring `Accept`,
+     * `Accept-Language`, `Range` and `If-None-Match`; `music/...` goes to the
+     * music routes.
+     *
+     * @param {http.IncomingMessage} request The GET or HEAD request.
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is `audio`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the audio route is unknown (status 404), malformed,
+     *   or the media cannot be resolved or read.
+     */
     async #HandleAudioRoute(request, route, response)
     {
         if (!this.audio)
@@ -1284,7 +1399,24 @@ export class CjsToolHttpProxy
         WriteBytes(response, statusCode, result.bytes, headers);
     }
 
-    /** Serves the optional neutral music catalog and cataloged song bytes. */
+    /**
+     * Serves the optional neutral music catalog and cataloged song bytes.
+     *
+     * Playlist and song URLs in the answers are built from the request's
+     * origin and the exact source build. Song bytes honour `Range` and
+     * `If-None-Match`.
+     *
+     * @param {http.IncomingMessage} request The GET or HEAD request.
+     * @param {CjsToolTargetRoute} route The parsed audio route.
+     * @param {{kind: string, playlistID?: string, songID?: string}} musicRequest
+     *   The parsed music request: `music`, `music-library`, `music-playlist` or
+     *   `music-song`.
+     * @param {CjsToolAudioSource|{music: CjsToolMusicSource, sourceTarget: string, sourceGame: string, sourceProvider: string, sourceBuild: string}} audio
+     *   The opened audio target, or its music-only form.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the source build is not exact, or a playlist or song
+     *   cannot be resolved or read.
+     */
     async #HandleMusicRoute(request, route, musicRequest, audio, response)
     {
         const music = audio.music;
@@ -1452,6 +1584,14 @@ export class CjsToolHttpProxy
      *
      * A miss on an address an open composed index knows is downloaded, stored
      * and served (`#AcquireAddressedPayload`); otherwise it is a 404.
+     *
+     * An address ending `.gz` is answered with the gzipped representation
+     * when the store can give one.
+     *
+     * @param {http.IncomingMessage} request The GET or HEAD request.
+     * @param {CjsToolAddressedRoute} route The parsed addressed route.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When reading or acquiring the payload fails.
      */
     async #HandleAddressedPayloadRoute(request, route, response)
     {
@@ -1556,8 +1696,8 @@ export class CjsToolHttpProxy
      * other index is opened, so a miss never downloads an index. The first open
      * index that holds the address is used.
      *
-     * @param {String} address The content address, without a `.gz` suffix.
-     * @returns {Promise<Boolean>} Whether an open index knew the address and it was fetched.
+     * @param {string} address The content address, without a `.gz` suffix.
+     * @returns {Promise<boolean>} Whether an open index knew the address and it was fetched.
      */
     async #AcquireAddressedPayload(address)
     {
@@ -1576,7 +1716,15 @@ export class CjsToolHttpProxy
         return false;
     }
 
-    /** Serves the requested resource-index catalog as JSON. */
+    /**
+     * Serves the requested resource-index catalog as JSON.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `billboards`, `cubes`, `nebulas` or `resfiles`, with no path.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the topic is unsupported or the catalog cannot be
+     *   opened.
+     */
     async #HandleIndexAnswerRoute(route, response)
     {
         if (route.path)
@@ -1614,7 +1762,22 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, items, CreateAnswerHeaders(catalog, route.topic));
     }
 
-    /** Serves one SOF-derived index-answer route. */
+    /**
+     * Serves one SOF-derived index-answer route.
+     *
+     * Answers a hull's resource path inserts and patterns, resolves posted
+     * paths against an insert, inspects and builds SOF DNA, and lists or reads
+     * the SOF catalog's hulls, factions, races, materials, layouts and
+     * patterns (`?detail=true` returns every record of a collection).
+     *
+     * @param {http.IncomingMessage} request The GET or POST request.
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is `sof`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When a hull, insert, name or DNA segment is
+     *   malformed.
+     * @throws {Error} When the SOF or index service is not configured (status
+     *   501) or the catalog cannot be opened.
+     */
     async #HandleSofIndexAnswerRoute(request, route, response)
     {
         const segments = String(route.path ?? "").split("/").filter(Boolean);
@@ -1922,6 +2085,18 @@ export class CjsToolHttpProxy
      * resources to the SDE's build causes exactly the second-catalog problem it
      * would be trying to avoid. Later facets are added here, not worked around
      * by consumers.
+     *
+     * For `latest`, both answers are marked current in the build cache. An
+     * unreachable SDE does not fail the answer; its half says why.
+     *
+     * @param {string} target Public target id.
+     * @param {string} build Build reference.
+     * @param {string} [client] Client to resolve the resource build for.
+     * @returns {Promise<object>} The resource build resolution plus `builds`:
+     *   `resources`, `resourcesReason`, `observedLatest`, `sde` and
+     *   `sdeReason`, and when known `sdeSource`, `sdeBorrowedFrom`,
+     *   `sdeReleased` or `sdeError`.
+     * @throws {Error} When the resource build cannot be resolved.
      */
     async #ResolveBuilds(target, build, client = undefined)
     {
@@ -2013,7 +2188,18 @@ export class CjsToolHttpProxy
         };
     }
 
-    /** Opens or reuses one exact-build SOF catalog. */
+    /**
+     * Opens or reuses one exact-build SOF catalog.
+     *
+     * Catalogs are keyed by the opened source's exact identity; a failed open
+     * is forgotten so the next request retries.
+     *
+     * @param {string} target Public target id.
+     * @param {string} build Build reference.
+     * @returns {Promise<CjsToolSofCatalog>} The catalog.
+     * @throws {Error} When the SOF or index service is not configured (status
+     *   501), or the source or catalog cannot be opened.
+     */
     async #GetSofCatalog(target, build)
     {
         if (!this.sof)
@@ -2059,7 +2245,16 @@ export class CjsToolHttpProxy
         return loading;
     }
 
-    /** Opens or reuses one exact-build derived-answer catalog. */
+    /**
+     * Opens or reuses one exact-build derived-answer catalog.
+     *
+     * @param {string} target Public target id.
+     * @param {string} build Build reference.
+     * @returns {Promise<CjsToolIndexAnswerCatalog>} The catalog over the
+     *   build's composed resource view.
+     * @throws {Error} When the index service cannot open targets (status 501)
+     *   or the source cannot be opened.
+     */
     async #GetIndexAnswerCatalog(target, build)
     {
         if (!this.indexes || typeof this.indexes.OpenTarget !== "function")
@@ -2088,7 +2283,20 @@ export class CjsToolHttpProxy
         return catalog;
     }
 
-    /** Opens or reuses one resolved exact-build index source. */
+    /**
+     * Opens or reuses one resolved exact-build index source.
+     *
+     * The build is resolved first, so `latest` and the exact build it names
+     * share one source; for `latest` the build is marked current. A failed
+     * open is forgotten so the next request retries.
+     *
+     * @param {string} target Public target id.
+     * @param {string} build Build reference.
+     * @returns {Promise<CjsToolIndexSource|CjsToolIndexOverlaySource>} The
+     *   opened source.
+     * @throws {Error} When the index service cannot open targets (status 501),
+     *   or the build cannot be resolved or opened.
+     */
     async #OpenTargetSource(target, build)
     {
         if (!this.indexes || typeof this.indexes.OpenTarget !== "function")
@@ -2145,7 +2353,17 @@ export class CjsToolHttpProxy
         return loading;
     }
 
-    /** Serves the harvested SKINR store: cards, facets, and one design. */
+    /**
+     * Serves the harvested SKINR store: cards, facets, and one design.
+     *
+     * `/v1/skinr` describes the store; `/facets`, `/cards` (filtered and paged
+     * by query parameters), `/designs/{id}` (`?form=raw` for the payload as
+     * ESI sent it) and `/listings/{id}` read from it.
+     *
+     * @param {URL} url The parsed request URL.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the store fails to answer.
+     */
     async #HandleSkinrStoreRoute(url, response)
     {
         if (!this.skinrStore)
@@ -2252,6 +2470,16 @@ export class CjsToolHttpProxy
      * `sde`. They read the same tables every other composed topic does, and a
      * consumer asking "what is this ship's DNA" should not have to know that
      * the answer happens to be derived from the SDE.
+     *
+     * Verbs: `hulls`, `search?q=`, `identify?dna=`, and `resolve` with `name`,
+     * `typeID`, `graphicID` or `skinID`.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is `dna`.
+     * @param {URL} url The parsed request URL, for its query.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When a verb's required query parameter is missing.
+     * @throws {Error} When the SDE cannot be opened or a lookup fails for a
+     *   reason other than not found or ambiguous.
      */
     async #HandleDnaRoute(route, url, response)
     {
@@ -2383,7 +2611,19 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, { ...identity, ...resolved }, headers);
     }
 
-    /** Serves one SDE query route. */
+    /**
+     * Serves one SDE query route.
+     *
+     * No path describes the SDE; `{table}` lists a table (paged, with
+     * `query`, or `field` with `value` or `contains`); `{table}/{key}` reads
+     * one record.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is `sde`.
+     * @param {URL} url The parsed request URL, for its query.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When the filter parameters are combined wrongly.
+     * @throws {Error} When the SDE cannot be opened or queried.
+     */
     async #HandleSdeRoute(route, url, response)
     {
         if (!this.sde)
@@ -2530,6 +2770,10 @@ export class CjsToolHttpProxy
      * The token itself is never in a response. `status` reports whether one is
      * stored, which is all a caller needs to decide whether to send someone
      * through a login.
+     *
+     * @param {URL} url The parsed request URL under `/v1/auth/esi/`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the token store or an ESI request fails.
      */
     async #HandleEsiAuthRoute(url, response)
     {
@@ -2781,6 +3025,13 @@ export class CjsToolHttpProxy
      * Only works for skins this service's token can read - a private design
      * still has to arrive as a payload, because there is no session here to
      * fetch one on a user's behalf.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its path is
+     *   `pattern/{skinrID}`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When the SKINR id is not 16 to 128 hexadecimal
+     *   characters, or the design cannot be generated.
+     * @throws {Error} When the ESI request or the SDE fails.
      */
     async #HandleSkinrPatternByIdRoute(route, response)
     {
@@ -2807,7 +3058,19 @@ export class CjsToolHttpProxy
         await this.#WriteSkinrPattern(route, skin, response);
     }
 
-    /** Generates a SOF pattern from one caller-supplied SKINR design. */
+    /**
+     * Generates a SOF pattern from one caller-supplied SKINR design.
+     *
+     * @param {http.IncomingMessage} request The POST request; its JSON body is
+     *   the SKINR payload.
+     * @param {CjsToolTargetRoute} route The parsed route; its path is
+     *   `pattern`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When the body is not a JSON object or the design
+     *   cannot be generated.
+     * @throws {Error} When the body is not valid JSON (status 400) or too large
+     *   (status 413), or the SDE fails.
+     */
     async #HandleSkinrPatternRoute(request, route, response)
     {
         if (!this.sde)
@@ -2822,7 +3085,19 @@ export class CjsToolHttpProxy
         await this.#WriteSkinrPattern(route, skin, response);
     }
 
-    /** Shared tail: resolve the hull, generate, answer. */
+    /**
+     * Shared tail: resolve the hull, generate, answer.
+     *
+     * The hull's SOF DNA comes from the SDE by the payload's `ship_type_id`;
+     * the pattern is generated against the build's SKINR library.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route.
+     * @param {object} skin SKINR payload, as ESI sends it.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When the payload has no `ship_type_id`, or generation
+     *   rejects it (status 400).
+     * @throws {Error} When the SDE or the SKIN libraries cannot be opened.
+     */
     async #WriteSkinrPattern(route, skin, response)
     {
         if (!this.sde)
@@ -2876,7 +3151,19 @@ export class CjsToolHttpProxy
         );
     }
 
-    /** Serves one generated SKIN or SKINR library route. */
+    /**
+     * Serves one generated SKIN or SKINR library route.
+     *
+     * The path walks at most two keys into the library document; `skin`
+     * also answers `lookup?name=` and `search?name=`.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is `skin`
+     *   or `skinr`.
+     * @param {URL} url The parsed request URL, for its query.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When `lookup` or `search` has no name.
+     * @throws {Error} When the SDE or the libraries cannot be opened.
+     */
     async #HandleSkinRoute(route, url, response)
     {
         if (!this.sde)
@@ -2941,7 +3228,20 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, value, CreateSkinHeaders(library, route.topic));
     }
 
-    /** Serves one weapon-library route. */
+    /**
+     * Serves one weapon-library route.
+     *
+     * No path answers the whole library; `lookup` and `search` take `?name=`;
+     * `types`, `ammunition`, `projectiles` and `groups` read the library's
+     * maps, and `types/{id}/ammunition[/{id}]` a weapon's ammunition.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `weapons`.
+     * @param {URL} url The parsed request URL, for its query.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When `lookup` or `search` has no name.
+     * @throws {Error} When the SDE or the library cannot be opened.
+     */
     async #HandleWeaponRoute(route, url, response)
     {
         if (!this.sde)
@@ -3084,7 +3384,18 @@ export class CjsToolHttpProxy
         WriteJson(response, 404, { error: "Weapons route not found" }, headers);
     }
 
-    /** Opens or reuses exact-build SKIN and SKINR libraries. */
+    /**
+     * Opens or reuses exact-build SKIN and SKINR libraries.
+     *
+     * A failed build is forgotten so the next request retries.
+     *
+     * @param {string} target Public target id.
+     * @param {string} build Build reference.
+     * @returns {Promise<Readonly<{skin: object, skinr: object}>>} The SKIN and
+     *   SKINR library documents.
+     * @throws {Error} When the SDE cannot be opened or the libraries cannot be
+     *   built.
+     */
     async #GetSkinLibraries(target, build)
     {
         const source = await this.sde.OpenTarget(target, build);
@@ -3130,6 +3441,13 @@ export class CjsToolHttpProxy
      * `/map/systems/{id}/planets` and friends are the same answer as the
      * `celestials` route filtered to one kind, rather than a second code path,
      * so a kind cannot be correct in one form and wrong in the other.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is `map`.
+     * @param {URL} url The parsed request URL, for `q`, `kind`, `limit`,
+     *   `lang` and `expand`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When a search has no query.
+     * @throws {Error} When the SDE cannot be opened or the map fails.
      */
     async #HandleMapRoute(route, url, response)
     {
@@ -3203,6 +3521,15 @@ export class CjsToolHttpProxy
      * the record does not. Collapsing the two would report a typo in a
      * collection name as a missing system, which sends the reader looking at
      * their data instead of their url.
+     *
+     * @param {CjsToolMap} map The build's map.
+     * @param {string} collection Lower-case first path segment, such as
+     *   `regions` or `systems`.
+     * @param {Array<string>} segments Every path segment.
+     * @param {URL} url The parsed request URL, for `lang`, `expand` and
+     *   `kind`.
+     * @returns {Promise<object|Array<object>|null|undefined>} The answer, null
+     *   when the record does not exist, or undefined when the route does not.
      */
     async #ResolveMapRoute(map, collection, segments, url)
     {
@@ -3271,6 +3598,16 @@ export class CjsToolHttpProxy
      * `body` is null for the GET form and an object for the POST form, which is
      * the only difference between them: a GET evaluates the published values
      * with no skills, a POST evaluates the same type against a supplied profile.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `dogma`.
+     * @param {URL} url The parsed request URL, for `lang` and the GET form's
+     *   query.
+     * @param {{typeID: (string|number), profile?: object, sections?: (string|Array<string>)}|null} body
+     *   The POST body, or null for a GET.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When the type id or profile is malformed.
+     * @throws {Error} When the SDE cannot be opened or evaluation fails.
      */
     async #HandleDogmaRoute(route, url, body, response)
     {
@@ -3321,7 +3658,18 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, result, headers);
     }
 
-    /** The industry topic: the public recipe for one type. */
+    /**
+     * The industry topic: the public recipe for one type.
+     *
+     * The only route is `types/{typeID}`, with `?lang=` for names.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `industry`.
+     * @param {URL} url The parsed request URL, for `lang`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {TypeError} When the type id is not a positive safe integer.
+     * @throws {Error} When the SDE cannot be opened or the recipe fails.
+     */
     async #HandleIndustryRoute(route, url, response)
     {
         if (!this.sde)
@@ -3364,6 +3712,16 @@ export class CjsToolHttpProxy
      * `GET /fitting` describes it; `POST /fitting/parse` reads pasted text. The
      * answer is the normalized record plus every wire form, so a caller that
      * pasted EFT can hand back a chat link without a second call.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `fitting`.
+     * @param {URL} url The parsed request URL, for `lang`.
+     * @param {{fitting?: object, text?: string, fit?: string}|null} body The
+     *   POST body (an ESI `fitting` record, or pasted `text`), or null for a
+     *   GET.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the SDE cannot be opened or the fitting cannot be
+     *   parsed.
      */
     async #HandleFittingRoute(route, url, body, response)
     {
@@ -3421,6 +3779,18 @@ export class CjsToolHttpProxy
      * `/skills/{id}` answers what a skill costs and what it unlocks. Both are
      * published data, so neither needs authorization and both work on the
      * NetEase targets, which have no ESI at all.
+     *
+     * `plan` takes skill ids from `?skills=` or the body's `skills`.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `skills`.
+     * @param {URL} url The parsed request URL, for `lang` and `skills`.
+     * @param {http.ServerResponse} response The response to write.
+     * @param {object|null} [body=null] The POST body, or null for a GET; its
+     *   `skills` is a comma- or space-separated string, or an array of ids or
+     *   `{ typeID }` records.
+     * @throws {TypeError} When a type id is not a positive safe integer.
+     * @throws {Error} When the SDE cannot be opened or a lookup fails.
      */
     async #HandleSkillsRoute(route, url, response, body = null)
     {
@@ -3499,7 +3869,13 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, answer, headers);
     }
 
-    /** One `CjsToolSkills` per open build, holding its reverse index. */
+    /**
+     * One `CjsToolSkills` per open build, holding its reverse index.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {CjsToolSkills} The build's skills composer, created on first
+     *   use.
+     */
     #GetSkills(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join("\0");
@@ -3509,7 +3885,13 @@ export class CjsToolHttpProxy
         return this.#skills.get(key);
     }
 
-    /** One `CjsToolFitting` per open build, holding its name and slot indexes. */
+    /**
+     * One `CjsToolFitting` per open build, holding its name and slot indexes.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {CjsToolFitting} The build's fitting codec, created on first
+     *   use.
+     */
     #GetFitting(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join(" ");
@@ -3527,6 +3909,15 @@ export class CjsToolHttpProxy
      * exactly that. This route is the composed answer: the same identity plus
      * the fields the published export does not carry, which is where a reading
      * of ours belongs rather than inside a route that claims to be the export.
+     *
+     * Routes: none (identity), `{typeID}`, and `{typeID}/variations`,
+     * `/traits` or `/mastery`; `?lang=` selects names.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `types`.
+     * @param {URL} url The parsed request URL, for `lang`.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the SDE cannot be opened or a lookup fails.
      */
     async #HandleTypesRoute(route, url, response)
     {
@@ -3575,7 +3966,13 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, answer, headers);
     }
 
-    /** One `CjsToolTypes` per open build. */
+    /**
+     * One `CjsToolTypes` per open build.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {Promise<CjsToolTypes>} The build's types composer, created on
+     *   first use with the build's English localisation, if any.
+     */
     async #GetTypes(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join(" ");
@@ -3588,7 +3985,16 @@ export class CjsToolHttpProxy
         return this.#types.get(key);
     }
 
-    /** Serves the composed icon catalog or one exact icon record. */
+    /**
+     * Serves the composed icon catalog or one exact icon record.
+     *
+     * A malformed icon id is answered 404, like a missing one.
+     *
+     * @param {CjsToolTargetRoute} route The parsed route; its topic is
+     *   `icons`, with an optional icon id as the path.
+     * @param {http.ServerResponse} response The response to write.
+     * @throws {Error} When the SDE cannot be opened or the catalog fails.
+     */
     async #HandleIconsRoute(route, response)
     {
         if (!this.sde)
@@ -3638,7 +4044,12 @@ export class CjsToolHttpProxy
         WriteJson(response, 200, record, headers);
     }
 
-    /** Returns one composed icon catalog per open exact-build source. */
+    /**
+     * Returns one composed icon catalog per open exact-build source.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {CjsToolIcons} The build's icon catalog, created on first use.
+     */
     #GetIcons(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join("\0");
@@ -3648,7 +4059,13 @@ export class CjsToolHttpProxy
         return this.#icons.get(key);
     }
 
-    /** Returns one dogma composer per open exact-build source. */
+    /**
+     * Returns one dogma composer per open exact-build source.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {Promise<CjsToolDogma>} The build's dogma composer, created on
+     *   first use with the build's English localisation, if any.
+     */
     async #GetDogma(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join("\0");
@@ -3661,7 +4078,13 @@ export class CjsToolHttpProxy
         return this.#dogmas.get(key);
     }
 
-    /** One `CjsToolIndustry` per open build, holding its product index. */
+    /**
+     * One `CjsToolIndustry` per open build, holding its product index.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {Promise<CjsToolIndustry>} The build's industry composer,
+     *   created on first use with the build's English localisation, if any.
+     */
     async #GetIndustry(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join("\0");
@@ -3681,6 +4104,13 @@ export class CjsToolHttpProxy
      * reference export is opened once per target and skipped entirely when the
      * export already has English of its own. A reference that cannot be opened
      * is not fatal - the topic still answers, in the language it has.
+     *
+     * The answer, null included, is kept per target and build.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {Promise<CjsToolLocalisation|null>} English names for the
+     *   source, or null for the reference target itself or when the reference
+     *   cannot be opened.
      */
     async #GetLocalisation(source)
     {
@@ -3716,7 +4146,12 @@ export class CjsToolHttpProxy
         return localisation;
     }
 
-    /** One `CjsToolMap` per open build, holding its skeleton and index. */
+    /**
+     * One `CjsToolMap` per open build, holding its skeleton and index.
+     *
+     * @param {CjsToolSdeSource} source The open SDE source.
+     * @returns {CjsToolMap} The build's map, created on first use.
+     */
     #GetMap(source)
     {
         const key = [ source.target, source.game, source.provider, source.build ].join("\0");
@@ -3726,7 +4161,17 @@ export class CjsToolHttpProxy
         return this.#maps.get(key);
     }
 
-    /** Opens or reuses one exact-build weapon library. */
+    /**
+     * Opens or reuses one exact-build weapon library.
+     *
+     * A failed build is forgotten so the next request retries.
+     *
+     * @param {string} target Public target id.
+     * @param {string} build Build reference.
+     * @returns {Promise<object>} The `carbonenginejs.weaponLibrary` document.
+     * @throws {Error} When the SDE cannot be opened or the library cannot be
+     *   built.
+     */
     async #GetWeaponLibrary(target, build)
     {
         const source = await this.sde.OpenTarget(target, build);
