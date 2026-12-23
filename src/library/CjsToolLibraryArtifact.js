@@ -4,6 +4,8 @@ import path from "node:path";
 import process from "node:process";
 import { gzipSync } from "node:zlib";
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 /** Writes one canonical JSON library and its deterministic gzip sibling. */
 export class CjsToolLibraryArtifact
 {
@@ -12,7 +14,7 @@ export class CjsToolLibraryArtifact
      * Serializes a library deterministically as newline-terminated UTF-8 JSON
      * bytes.
      *
-     * @param {*} value JSON-serializable library value.
+     * @param {JsonValue} value JSON-serializable library value.
      * @param {object} [options={}] Encoding options.
      * @param {boolean} [options.compact=false] Omits indentation; otherwise the
      *   JSON is indented by two spaces.
@@ -54,7 +56,7 @@ export class CjsToolLibraryArtifact
      *
      * @param {string} filePath JSON output path; the gzip is written beside it
      *   as `<filePath>.gz`.
-     * @param {*} value JSON-serializable library value.
+     * @param {JsonValue} value JSON-serializable library value.
      * @param {object} [options={}] Options passed to `encode` and `compress`.
      * @param {boolean} [options.compact=false] Omits JSON indentation.
      * @param {number} [options.gzipLevel=9] Gzip compression level.
