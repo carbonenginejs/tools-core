@@ -3,6 +3,8 @@ import { CjsToolBoundedFetch } from "../internal/CjsToolBoundedFetch.js";
 import { ESI_COMPATIBILITY_DATE } from "../auth/CjsToolEsiCompatibilityDate.js";
 import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 const ESI_ROOT = "https://esi.evetech.net";
 
 /**
@@ -63,7 +65,7 @@ export class CjsToolPublicEsi
      * one rather than being retried into a timeout.
      *
      * @param {string} path - e.g. "/characters/2124595574"
-     * @returns {Promise<*>} The decoded JSON response body.
+     * @returns {Promise<JsonValue>} The decoded JSON response body.
      * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
      *   `upstreamStatus` ESI gave.
      */
@@ -82,7 +84,7 @@ export class CjsToolPublicEsi
      * change anything.
      *
      * @param {string} path - e.g. "/universe/ids"
-     * @param {*} body - JSON-serialisable
+     * @param {JsonValue} body - JSON-serialisable
      * @returns {Promise<object|Array>} The decoded JSON response body.
      * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
      *   `upstreamStatus` ESI gave.
@@ -104,9 +106,9 @@ export class CjsToolPublicEsi
      * @param {string} path ESI path, appended to the root.
      * @param {object} [options={}] Request options.
      * @param {string} [options.method="GET"] HTTP method.
-     * @param {*} [options.body] - JSON-serialisable, for a POST
-     * @returns {Promise<{body: *, headers: Headers, status: number}>} The decoded body, the response headers and
-     *   the status.
+     * @param {JsonValue} [options.body] - JSON-serialisable, for a POST
+     * @returns {Promise<{body: JsonValue, headers: Headers, status: number}>} The decoded body, the response
+     *   headers and the status.
      * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
      *   `upstreamStatus` ESI gave.
      */

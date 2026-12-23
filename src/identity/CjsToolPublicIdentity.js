@@ -25,6 +25,8 @@
 const DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_ENTRIES = 2000;
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 /**
  * The three things a public name can belong to.
  *
@@ -363,7 +365,7 @@ export class CjsToolPublicIdentity
      * A supporting read whose failure must not lose the character's name.
      *
      * @param {string} path Public ESI path.
-     * @returns {Promise<*>} The decoded response body, or null when the read fails.
+     * @returns {Promise<JsonValue>} The decoded response body, or null when the read fails.
      */
     async #Read(path)
     {
