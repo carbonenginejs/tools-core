@@ -59,6 +59,15 @@ export class CjsToolDogmaProfile
      * Rejects rather than repairs: a duplicated skill ID or a level of 7 means
      * the caller's model is wrong, and silently keeping the last value would
      * hide that behind a plausible number.
+     *
+     * @param {object} [input={}] The supplied profile.
+     * @param {string} [input.mode="none"] One of `PROFILE_MODES`.
+     * @param {Array<{typeID: number|string, level: number|string}>} [input.skills=[]] Skill
+     *   levels; must be empty when the mode is `none`.
+     * @returns {CjsToolDogmaProfile} The frozen profile, with skills sorted by type ID.
+     * @throws {TypeError} When the mode is unknown, the skills are not an array or exceed
+     *   `MAX_PROFILE_SKILLS`, mode `none` supplies skills, a type ID is not a positive
+     *   integer, a level is outside 0 to `MAX_SKILL_LEVEL`, or a skill repeats.
      */
     static normalize(input = {})
     {
@@ -125,6 +134,12 @@ export class CjsToolDogmaProfile
     /**
      * Freezes a validated profile mode, ordered skill levels, and their stable
      * content hash.
+     *
+     * Performs no validation: `normalize` is the checked way to build one.
+     *
+     * @param {string} mode One of `PROFILE_MODES`.
+     * @param {Array<{typeID: number, level: number}>} skills Validated skill levels, in
+     *   ascending type ID order.
      */
     constructor(mode, skills)
     {
@@ -134,13 +149,22 @@ export class CjsToolDogmaProfile
         Object.freeze(this);
     }
 
-    /** Levels by skill type, for the evaluator to look up. */
+    /**
+     * Levels by skill type, for the evaluator to look up.
+     *
+     * @returns {Map<number, number>} Trained level by skill type ID.
+     */
     Levels()
     {
         return new Map(this.skills.map(skill => [ skill.typeID, skill.level ]));
     }
 
-    /** The provenance half, for echoing back in a result. */
+    /**
+     * The provenance half, for echoing back in a result.
+     *
+     * @returns {{mode: string, skillCount: number, skillHash: string}} The mode, the
+     *   number of skills supplied, and the cache hash of the trained levels.
+     */
     Describe()
     {
         return { mode: this.mode, skillCount: this.skills.length, skillHash: this.skillHash };

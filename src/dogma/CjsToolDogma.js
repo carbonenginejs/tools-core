@@ -51,6 +51,9 @@ import {
     SUPPORTED_MODIFIER_FUNCTIONS
 } from "./CjsToolDogmaOperations.js";
 
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../localisation/CjsToolLocalisation.js").CjsToolLocalisation} CjsToolLocalisation */
+
 /**
  * Tables this service reads. All four exist on every target checked, and a
  * missing one is reported rather than assumed.
@@ -174,6 +177,11 @@ export class CjsToolDogma
      * `localisation` is optional and only does anything for a source with no
      * English of its own: it names a type from a reference source by ID, with the
      * evidence for that identity attached. See `CjsToolLocalisation`.
+     *
+     * @param {CjsToolSdeSource} source The open exact-build SDE source to read.
+     * @param {object} [options={}] Optional collaborators.
+     * @param {CjsToolLocalisation|null} [options.localisation=null] English names by
+     *   identity for a source without English of its own.
      */
     constructor(source, { localisation = null } = {})
     {
@@ -184,7 +192,11 @@ export class CjsToolDogma
         this.#localisation = localisation;
     }
 
-    /** Target, provider and the exact numeric build every answer was computed from. */
+    /**
+     * Target, provider and the exact numeric build every answer was computed from.
+     *
+     * @returns {{target: string, provider: string, build: string}} The source's identity.
+     */
     Identity()
     {
         return {
@@ -199,6 +211,18 @@ export class CjsToolDogma
      *
      * Returns null when the type does not exist, so the caller can answer 404
      * rather than an empty result that looks like a hull with no statistics.
+     *
+     * @param {number|string} typeID The type to evaluate.
+     * @param {CjsToolDogmaProfile|object} [profileInput={}] A profile, or the input
+     *   `CjsToolDogmaProfile.normalize` accepts.
+     * @param {object} [options={}] Evaluation options.
+     * @param {string|Array<string>} [options.sections] Keys of `DOGMA_SECTIONS`;
+     *   `DEFAULT_SECTIONS` when absent.
+     * @param {string|null} [options.language=null] Preferred language for the type's name.
+     * @returns {Promise<object|null>} The identity, type, profile description, sections,
+     *   `base` and `effective` values by attribute name, the `applied` trace,
+     *   `unsupportedEffects` and `unavailableAttributes`; null when the type does not exist.
+     * @throws {TypeError} When the type ID, a section or the profile is invalid.
      */
     async Evaluate(typeID, profileInput = {}, options = {})
     {
@@ -297,6 +321,15 @@ export class CjsToolDogma
      * own attributes are resolved with its level injected - that is what turns
      * `cpuOutputBonus2` from 5 into 25 at level V - and only then can the ship
      * modifier be given an amount.
+     *
+     * @param {CjsToolDogmaProfile} profile The skill levels to apply.
+     * @param {Map<number, object>} requested Attribute catalog entries the caller asked
+     *   for, by attribute ID.
+     * @param {{byName: Map<string, object>, byID: Map<number, object>}} attributes The
+     *   attribute catalog.
+     * @returns {Promise<{modifiers: Array<object>, unsupported: Array<object>}>} The
+     *   applicable modifiers, and the effects that target a requested attribute but
+     *   cannot be applied, each with its reason.
      */
     async #SkillModifiers(profile, requested, attributes)
     {
@@ -409,7 +442,13 @@ export class CjsToolDogma
         return { modifiers, unsupported };
     }
 
-    /** Published attribute values for one type, by attribute ID. */
+    /**
+     * Published attribute values for one type, by attribute ID.
+     *
+     * @param {number} typeID The type whose `typeDogma` row is read.
+     * @returns {Promise<Map<number, number>>} Value by attribute ID; empty when the
+     *   type has no dogma row.
+     */
     async #TypeAttributes(typeID)
     {
         const dogma = await this.#Row("typeDogma", typeID);
@@ -428,6 +467,10 @@ export class CjsToolDogma
      *
      * Read once per open build and held: it is a few thousand small rows, and
      * every evaluation needs the name-to-ID direction.
+     *
+     * @returns {Promise<{byName: Map<string, object>, byID: Map<number, object>}>} Frozen
+     *   catalog entries (`attributeID`, `name`, `unitID`, `defaultValue`, `highIsGood`,
+     *   `published`) by code name and by attribute ID.
      */
     async #Attributes()
     {
@@ -473,7 +516,13 @@ export class CjsToolDogma
         return { byName, byID };
     }
 
-    /** One effect, cached, because skills share effects heavily. */
+    /**
+     * One effect, cached, because skills share effects heavily.
+     *
+     * @param {number} effectID The `dogmaEffects` key.
+     * @returns {Promise<{effectID: number, name: string|null, modifierInfo: Array<object>}|null>}
+     *   The frozen effect, or null when the source has no such effect.
+     */
     async #Effect(effectID)
     {
         if (this.#effects.has(effectID)) return this.#effects.get(effectID);
@@ -492,7 +541,13 @@ export class CjsToolDogma
         return effect;
     }
 
-    /** One row's payload, or null. */
+    /**
+     * One row's payload, or null.
+     *
+     * @param {string} table The SDE table name.
+     * @param {number|string} id The record key.
+     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     */
     async #Row(table, id)
     {
         const record = await this.#source.Table(table).Get(String(id));
@@ -505,6 +560,9 @@ export class CjsToolDogma
 /**
  * The stored row lives under `payload`; older callers handed the row itself
  * around. Reading through one helper keeps that detail in a single place.
+ *
+ * @param {{payload: object}|object|null|undefined} record A stored record, or a bare row.
+ * @returns {object|null} The row, or null when there is none.
  */
 export function Payload(record)
 {
@@ -516,6 +574,15 @@ export function Payload(record)
  *
  * Never assumes English. Serenity and Infinity carry `zh` and no `en` at all,
  * so an `en`-only reader reports every type on them as nameless.
+ *
+ * The requested language wins when present, then English, then the
+ * dictionary's first language.
+ *
+ * @param {Object<string, string>|string|null|undefined} value A name dictionary keyed
+ *   by language, or a plain string.
+ * @param {string|null} [language=null] The preferred language.
+ * @returns {{text: string, language: string|null}|null} The chosen text and its
+ *   language (null for a plain string), or null when there is no name.
  */
 export function ReadName(value, language = null)
 {
@@ -541,6 +608,14 @@ export function ReadName(value, language = null)
  * from the reference source rather than this one, and how that identity was
  * corroborated. `local` keeps the source's own name beside it,
  * because a rebranded item should still be displayable under its local name.
+ *
+ * @param {object|null} record The type's row.
+ * @param {number} typeID The type ID.
+ * @param {string|null} language The preferred language.
+ * @param {CjsToolLocalisation|null} localisation The English fallback, or null for none.
+ * @returns {Promise<object|null>} `text`, `language`, `source` and `evidence`, plus
+ *   `local` (and `referenceBuild` when known) for a fallback name; null when the
+ *   type has no name.
  */
 export async function ResolveName(record, typeID, language, localisation)
 {
@@ -580,7 +655,15 @@ function UnsupportedReason(modifier)
     return null;
 }
 
-/** Validates the requested sections, rejecting an unknown one at the boundary. */
+/**
+ * Validates the requested sections, rejecting an unknown one at the boundary.
+ *
+ * @param {string|Array<string>|null|undefined} sections Section names, or nothing
+ *   for the default.
+ * @returns {Array<string>} The sections, de-duplicated in request order;
+ *   `DEFAULT_SECTIONS` when none was named.
+ * @throws {TypeError} When a name is not a key of `DOGMA_SECTIONS`.
+ */
 export function NormalizeSections(sections)
 {
     if (sections === undefined || sections === null) return [ ...DEFAULT_SECTIONS ];
@@ -604,7 +687,13 @@ export function NormalizeSections(sections)
     return normalized;
 }
 
-/** Type IDs arrive from paths and JSON bodies alike, so both are checked here. */
+/**
+ * Type IDs arrive from paths and JSON bodies alike, so both are checked here.
+ *
+ * @param {number|string} value The type ID as received.
+ * @returns {number} The type ID.
+ * @throws {TypeError} When the value is not a positive safe integer.
+ */
 export function NormalizeTypeID(value)
 {
     const id = Number(value);

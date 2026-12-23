@@ -69,6 +69,10 @@ export const DOGMA_OPERATIONS = Object.freeze({
  * data contains at least one opcode this table does not cover - operation
  * 9, on the shared `skillEffect` (132), which participates in training time
  * rather than in any statistic we evaluate.
+ *
+ * @param {number|string} operation The `modifierInfo.operation` opcode.
+ * @returns {{name: string, order: number, apply: function(number, number): number}|null} The
+ *   operation's name, application order and arithmetic, or null for an opcode not in the table.
  */
 export function DogmaOperation(operation)
 {
@@ -104,6 +108,16 @@ export const KNOWN_MODIFIER_FUNCTIONS = Object.freeze([
  * Returns the value and the trace, because a fitting number nobody can explain
  * is not much better than no number: the trace is what lets a caller show
  * "312.5 tf (+25% CPU Management V)" instead of an unattributed 312.5.
+ *
+ * A modifier whose opcode is not in the table is skipped and left out of the
+ * trace.
+ *
+ * @param {number} baseValue The published value the modifiers start from.
+ * @param {Array<object>} modifiers Modifiers for one attribute, each carrying
+ *   `operation` and `amount`, plus the `attributeID`, `attribute`, `effectID`,
+ *   `effect`, `sourceTypeID` and `sourceLevel` the trace reports.
+ * @returns {{value: number, applied: Array<object>}} The modified value, and
+ *   one trace entry per applied modifier with its `from` and `to` values.
  */
 export function ApplyModifiers(baseValue, modifiers)
 {
