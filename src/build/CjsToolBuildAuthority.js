@@ -2,6 +2,23 @@ import { CjsToolBuildObservations } from "./CjsToolBuildObservations.js";
 import { CjsToolBuildPolicy, REASONS } from "./CjsToolBuildPolicy.js";
 
 /**
+ * What a discovery function may answer instead of a bare build id.
+ *
+ * @typedef {object} CjsToolBuildDiscovery
+ * @property {string|number|null} [build] The build upstream named; null or absent means upstream did not say.
+ * @property {?string} [released] When upstream says the build was published.
+ * @property {?string} [source] How the build was learned.
+ * @property {?string} [url] What was read, when there is one.
+ */
+
+/**
+ * The injected discovery function: asks upstream for the newest build of one target (first argument) and
+ * facet (second). It may throw or answer null; both mean "upstream did not say".
+ *
+ * @typedef {function(string, string): Promise<(string|number|CjsToolBuildDiscovery|null)>} CjsToolBuildDiscover
+ */
+
+/**
  * Which builds exist, which one a caller is served, and therefore which ones
  * the cache keeps.
  *
@@ -51,7 +68,7 @@ export class CjsToolBuildAuthority
      * @param {object} parts The authority's parts.
      * @param {CjsToolBuildObservations} parts.observations The observation log.
      * @param {CjsToolBuildPolicy} parts.policy The pins-and-holds policy.
-     * @param {Function} parts.discover - async (target, facet) => build id, or
+     * @param {CjsToolBuildDiscover} parts.discover - async (target, facet) => build id, or
      *   an object carrying `{ build, released, source, url }`. May throw or
      *   answer null; both mean "upstream did not say".
      * @param {boolean} [parts.requireVerified=false] - serve the newest *verified*
@@ -77,7 +94,7 @@ export class CjsToolBuildAuthority
      *
      * @param {object} options Opening options.
      * @param {string} options.dataDirectory Durable data root holding the log and the policy file.
-     * @param {Function} options.discover - async (target, facet) => build id, or an object carrying
+     * @param {CjsToolBuildDiscover} options.discover - async (target, facet) => build id, or an object carrying
      *   `{ build, released, source, url }`.
      * @param {boolean} [options.requireVerified=false] Serve the newest verified build.
      * @returns {Promise<CjsToolBuildAuthority>} The authority.
