@@ -4,6 +4,7 @@ import { ESI_COMPATIBILITY_DATE } from "./CjsToolEsiCompatibilityDate.js";
 import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
 /** @typedef {import("./CjsToolEveSso.js").CjsToolEveSso} CjsToolEveSso */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 const ESI_ROOT = "https://esi.evetech.net";
 
@@ -82,7 +83,7 @@ export class CjsToolEsiClient
      * caller's option.
      *
      * @param {string} path - e.g. "/cosmetics/skinr/<id>"
-     * @returns {Promise<*>} The decoded JSON response body.
+     * @returns {Promise<JsonValue>} The decoded JSON response body.
      * @throws {Error} When no one is signed in (`statusCode` 401), or ESI answers with an error; that error
      *   carries `statusCode` 404 or 502 and the `upstreamStatus` ESI gave.
      */
