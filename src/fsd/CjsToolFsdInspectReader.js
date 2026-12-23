@@ -18,6 +18,18 @@ export class CjsToolFsdInspectReader
     /**
      * Creates a FSD inspection fsd inspect reader from caller-supplied
      * configuration.
+     *
+     * The path is trimmed, lower-cased and given forward slashes; the schema
+     * identity is lower-cased.
+     *
+     * @param {object} [options={}] Reader defaults.
+     * @param {string} [options.path] Source path reported by every read.
+     * @param {string} [options.schemaID] Expected schema identity: 32
+     *   hexadecimal characters for a layout, or 48 with its content digest.
+     * @param {object} [options.metadata] Caller metadata attached, frozen, to
+     *   every read; an array `fields` member is copied and frozen too.
+     * @throws {TypeError} When the path is not a non-empty string, the schema
+     *   identity is malformed, or the metadata is not an object.
      */
     constructor(options = {})
     {
@@ -26,19 +38,50 @@ export class CjsToolFsdInspectReader
         this.#metadata = FreezeMetadata(options.metadata);
     }
 
-    /** Returns the filesystem source path attached to this inspection reader. */
+    /**
+     * Returns the filesystem source path attached to this inspection reader.
+     *
+     * @returns {string|null} The normalized path, or null when none was given.
+     */
     get path()
     {
         return this.#path;
     }
 
-    /** Returns the decoded schema identity selected for this FSD input. */
+    /**
+     * Returns the decoded schema identity selected for this FSD input.
+     *
+     * @returns {string|null} The lower-case expected schema identity, or null
+     *   when reads accept any schema.
+     */
     get schemaID()
     {
         return this.#schemaID;
     }
 
-    /** Decodes the selected FSD input into inspection-safe plain values. */
+    /**
+     * Decodes the selected FSD input into inspection-safe plain values.
+     *
+     * It reports the root's leading 64-bit fields and scans the payload for
+     * plausible length-prefixed strings, pointers to those strings, and short
+     * uint32 lists. These are heuristics, not a record layout.
+     *
+     * @param {ArrayBuffer|ArrayBufferView} bytes FSD container bytes.
+     * @param {object} [options={}] Per-read overrides and scan limits.
+     * @param {string} [options.path] Source path; defaults to the reader's.
+     * @param {string} [options.schemaID] Expected schema identity; defaults to
+     *   the reader's. When set, a container with another schema is rejected.
+     * @param {number} [options.maxRootFields=24] Most root fields to report.
+     * @param {number} [options.maxStrings=160] Most strings to report.
+     * @param {number} [options.maxPointers=160] Most string pointers to report.
+     * @param {number} [options.maxLists=80] Most uint32 lists to report.
+     * @returns {{path: (string|null), schemaID: string, metadata: (object|null), byteLength: number, payloadLength: number, rootFields: Array<object>, strings: Array<object>, stringPointers: Array<object>, uint32Lists: Array<object>}}
+     *   The container's identity and sizes, the reader's metadata, and the
+     *   scan results with their offsets.
+     * @throws {TypeError} When the path or schema identity is malformed.
+     * @throws {Error} When the container is invalid or its schema does not
+     *   match the expected identity.
+     */
     Read(bytes, options = {})
     {
         const path = NormalizePath(options.path ?? this.#path);
