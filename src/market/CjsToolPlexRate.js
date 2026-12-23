@@ -51,6 +51,19 @@ const PLEX_REGION_ID = 19000001;
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
 
 /**
+ * One PLEX rate reading.
+ *
+ * @typedef {object} CjsToolPlexRateReading
+ * @property {number} typeId The PLEX type.
+ * @property {number} isk The ISK one PLEX converts to.
+ * @property {boolean} estimate Whether the figure is the published average rather than a posted order.
+ * @property {number} [orders] The buy orders read, for a reading from the order book.
+ * @property {string} source Where the figure came from.
+ * @property {string} observedAt When it was read.
+ * @property {number} ttlSeconds How long it is held.
+ */
+
+/**
  * Maintains a non-blocking observed PLEX-to-ISK reference from the global order
  * book.
  */
@@ -111,7 +124,7 @@ export class CjsToolPlexRate
     /**
      * The last reading without refreshing, however old. Null when never read.
      *
-     * @returns {object|null} the frozen rate (`typeId`, `isk`, `estimate`,
+     * @returns {CjsToolPlexRateReading|null} the frozen rate (`typeId`, `isk`, `estimate`,
      *     `source`, `observedAt`, `ttlSeconds`), or null
      */
     Peek()
@@ -125,7 +138,7 @@ export class CjsToolPlexRate
      *
      * When neither can be read the last good reading is kept.
      *
-     * @returns {Promise<object|null>} the new rate, or the last one (null when
+     * @returns {Promise<CjsToolPlexRateReading|null>} the new rate, or the last one (null when
      *     never read) when the refresh failed
      */
     async #Refresh()

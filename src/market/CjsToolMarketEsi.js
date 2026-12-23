@@ -53,6 +53,41 @@
  * there are.
  */
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * One order of a regional book, read from an ESI order row.
+ *
+ * @typedef {object} CjsToolMarketOrder
+ * @property {number} orderID The order's ID.
+ * @property {number} typeID The type traded.
+ * @property {string} side `buy` or `sell`.
+ * @property {number} price The price per unit.
+ * @property {number} volumeRemain The units still offered.
+ * @property {number} volumeTotal The units first offered.
+ * @property {number} minVolume The smallest fill accepted.
+ * @property {string} range How far the order reaches, as ESI states it.
+ * @property {string} issued When the order was issued, as ESI sent it.
+ * @property {string|null} expiresAt When it expires, from `issued` and its duration; null when `issued`
+ *   cannot be read.
+ * @property {number} locationID The station or structure.
+ * @property {string|null} locationName Its name, or null when unknown.
+ * @property {number} systemID The solar system.
+ * @property {string|null} systemName Its name, or null when unknown.
+ */
+
+/**
+ * One day of a type's regional history.
+ *
+ * @typedef {object} CjsToolMarketHistoryDay
+ * @property {string} date The day, as ESI sent it.
+ * @property {number} average The average price.
+ * @property {number} high The highest price.
+ * @property {number} low The lowest price.
+ * @property {number} orderCount The orders that day.
+ * @property {number} volume The units traded.
+ */
+
 /** How long an answer with no `expires` header is held. ESI always sends one. */
 const FALLBACK_TTL_MS = 5 * 60 * 1000;
 
@@ -107,7 +142,7 @@ export class CjsToolMarketEsi
      * @param {object} options
      * @param {number|string} options.regionID - the region whose book is read
      * @param {number|string} options.typeID - the type traded
-     * @returns {Promise<{regionID: number, typeID: number, orders: Array<object>, observedAt: string, expiresAt: string}>}
+     * @returns {Promise<{regionID: number, typeID: number, orders: Array<CjsToolMarketOrder>, observedAt: string, expiresAt: string}>}
      *     the orders, with when they were read and when ESI says they expire
      * @throws {TypeError} When either ID is not a positive integer.
      */
@@ -129,7 +164,7 @@ export class CjsToolMarketEsi
      * @param {object} options
      * @param {number|string} options.regionID - the region whose history is read
      * @param {number|string} options.typeID - the type traded
-     * @returns {Promise<{regionID: number, typeID: number, history: Array<object>, observedAt: string, expiresAt: string}>}
+     * @returns {Promise<{regionID: number, typeID: number, history: Array<CjsToolMarketHistoryDay>, observedAt: string, expiresAt: string}>}
      *     one entry per day (`date`, `average`, `high`, `low`, `orderCount`,
      *     `volume`), with when it was read and when ESI says it expires
      * @throws {TypeError} When either ID is not a positive integer.
@@ -159,7 +194,7 @@ export class CjsToolMarketEsi
      *
      * @param {number} regionID - the region whose book is read
      * @param {number} typeID - the type traded
-     * @returns {Promise<{regionID: number, typeID: number, orders: Array<object>, observedAt: string, expiresAt: string}>}
+     * @returns {Promise<{regionID: number, typeID: number, orders: Array<CjsToolMarketOrder>, observedAt: string, expiresAt: string}>}
      *     the orders, with when they were read and when they expire
      */
     async #ReadOrders(regionID, typeID)
@@ -201,7 +236,7 @@ export class CjsToolMarketEsi
      *
      * @param {number} regionID - the region whose history is read
      * @param {number} typeID - the type traded
-     * @returns {Promise<{regionID: number, typeID: number, history: Array<object>, observedAt: string, expiresAt: string}>}
+     * @returns {Promise<{regionID: number, typeID: number, history: Array<CjsToolMarketHistoryDay>, observedAt: string, expiresAt: string}>}
      *     the daily rows, with when they were read and when they expire
      */
     async #ReadHistory(regionID, typeID)
@@ -228,9 +263,9 @@ export class CjsToolMarketEsi
     /**
      * One wire row as a record, with the pair of fields that mean an expiry.
      *
-     * @param {object} row - one ESI order row
+     * @param {Object<string, JsonValue>} row - one ESI order row
      * @param {Map<number, string>} names - location and system names by ID
-     * @returns {object} the order with `side`, its computed `expiresAt`, and the
+     * @returns {CjsToolMarketOrder} the order with `side`, its computed `expiresAt`, and the
      *     location and system names, null where unknown
      */
     #Order(row, names)
@@ -270,7 +305,7 @@ export class CjsToolMarketEsi
      * Structures — player-owned, id above a trillion — are not public and are
      * left unnamed rather than failing the whole read for them.
      *
-     * @param {Array<object>} rows - ESI order rows, read for `location_id` and
+     * @param {Array<Object<string, JsonValue>>} rows - ESI order rows, read for `location_id` and
      *     `system_id`
      * @returns {Promise<Map<number, string>>} every name known so far, by ID
      */
