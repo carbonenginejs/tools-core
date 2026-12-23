@@ -98,7 +98,15 @@ export function classifyCarbonBase(name, resolveDoc)
     return { name, kind: carriesState(doc, resolveDoc, new Set()) ? "state" : "interface", known: true };
 }
 
-/** Every Carbon base reachable from a class, by name. */
+/**
+ * Every Carbon base reachable from a class, by name. Bases are followed
+ * through their schema documents, each one visited once.
+ *
+ * @param {string} name Class name.
+ * @param {Function} resolveDoc Schema document resolver.
+ * @param {Set<string>} [out=new Set()] Set the base names are added to.
+ * @returns {Set<string>} The `out` set, holding every reachable base name.
+ */
 export function carbonBaseClosure(name, resolveDoc, out = new Set())
 {
     for (const base of docBases(resolveDoc(name)))

@@ -1595,6 +1595,19 @@ function memberLeafName(member)
  * Locate + read a schema doc. Options:
  *   { schema, schemaRoot, family, className }
  * Returns { doc, schemaPath, schemaRoot, family }.
+ *
+ * An explicit `schema` path wins; otherwise `className` is looked up in the
+ * named family's index, or across every family when none is named.
+ *
+ * @param {object} [options={}] Where to find the document.
+ * @param {string} [options.schema] Path of the schema document itself.
+ * @param {string} [options.schemaRoot] Schema root; the default root when absent.
+ * @param {string} [options.family] Family to look the class up in.
+ * @param {string} [options.className] Blue or C++ class name to look up.
+ * @returns {{doc: object, schemaPath: string, schemaRoot: string, family: ?string}} The parsed document, its path,
+ * the root member paths resolve against, and its family.
+ * @throws {Error} When the document cannot be found (`code` `schema-doc-missing`) or the class matches more than
+ * one family (`code` `schema-doc-ambiguous`).
  */
 export function loadSchemaDoc(options = {})
 {
@@ -1720,7 +1733,14 @@ function parentHasEmittedClassBody(parent, schemaRoot, family)
 
 /**
  * Resolves the emitted JavaScript base class for a scanned Carbon document and
- * family.
+ * family: the first internal, non-interface parent whose own document has a
+ * class body.
+ *
+ * @param {?object} doc Scanned schema document.
+ * @param {object} [options={}] Lookup options.
+ * @param {string} [options.schemaRoot] Schema root the parent documents are read from.
+ * @param {string} [options.family] Family of the document; the document's own when absent.
+ * @returns {?string} The parent's C++ class name, or null when no parent qualifies.
  */
 export function schemaBaseClassForDoc(doc, options = {})
 {
@@ -2081,6 +2101,16 @@ const INLINE_WIRE_TYPES = new Set(["inlineObject", "struct"]);
  * Derive the expected field and method set from a schema doc.
  * Returns { fields, methods, fallback, meta } where meta = { className, family, shapeHash, isExposed }.
  * fallback is null unless the doc carries no field/method detail (interface / no-detail class).
+ *
+ * @param {object} doc Scanned schema document.
+ * @param {object} [options={}] Derivation options.
+ * @param {string} [options.schemaRoot] Schema root parent and enum documents are read from; the default root when
+ * absent.
+ * @param {string} [options.family] Family of the document; the document's own when absent.
+ * @param {boolean} [options.includeInherited=false] Keep members a base class already exposes.
+ * @returns {{fields: object[], methods: object[], fallback: ?object, meta: object}} The expected fields and
+ * methods, the no-detail fallback, and the class metadata.
+ * @throws {Error} When two fields need the same storage key; the error carries `code` `field-key-collision`.
  */
 export function deriveExpectedFields(doc, options = {})
 {
@@ -2682,6 +2712,19 @@ function renderCarbonLineage(lineage, className, options, isJs)
  * Render a source-shaped class file from derived expected fields.
  * options: { js, doc, sourceRefs, exposureRows, cppMethods } (cppMethods: the C++ method names of the class and its
  * bases, from the carbon-blue reports, so glue knows when its exposed name is already a method's).
+ *
+ * @param {{fields?: object[], methods?: object[], meta?: object}} expected Result of `deriveExpectedFields`.
+ * @param {object} [options={}] Rendering options.
+ * @param {boolean} [options.js=false] Emit plain JavaScript; false adds TypeScript annotations.
+ * @param {object} [options.doc={}] Scanned schema document of the class.
+ * @param {object} [options.lineage] Carbon lineage; derived from `doc` when absent.
+ * @param {Function} [options.resolveDoc] Resolves a base class's document, for the derived lineage.
+ * @param {Function} [options.importFor] Returns the module a named class is imported from.
+ * @param {Object<string, {import: string, from: string}>} [options.enumImportMap={}] Enums imported from a shared
+ * subpath rather than inlined.
+ * @param {Array<object>} [options.exposureRows] The scan's exposure rows for the class, in source order.
+ * @param {Set<string>} [options.cppMethods=new Set()] The C++ method names of the class and its bases.
+ * @returns {string} The rendered class file text.
  */
 export function renderClassFile(expected, options = {})
 {
@@ -3002,6 +3045,14 @@ function appendEnumDeclaration(lines, entry, isJs)
  * literal-typed `interface XEnum`, a value-union `type XValue`, and a frozen `const X`.
  * JavaScript mode emits only the frozen `const X` value object.
  * Matches the runtime enum convention (see runtime/src/trinity/curves/enums.js).
+ *
+ * @param {?Array<{name: string, values: Array<object>, ownerClass?: string}>} enums Schema enum entries; entries
+ * with an owner class or no values are skipped.
+ * @param {object} [options={}] Rendering options.
+ * @param {boolean} [options.js=false] Emit JavaScript only; false adds the TypeScript declarations.
+ * @param {boolean} [options.header=true] Start with the generated-file header; false leaves it out.
+ * @returns {string} The rendered enum module text.
+ * @throws {Error} When two standalone enums share a name; the error carries `code` `duplicate-enum-export`.
  */
 export function renderEnums(enums, options = {})
 {

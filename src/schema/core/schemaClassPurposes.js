@@ -70,7 +70,14 @@ export const DEFAULT_SCHEMA_CLASS_PURPOSES = deepFreeze({
     "trinityCore/Tr2TranslationTool": "Extends the manipulation tool with the current three-axis translation result."
 });
 
-/** Normalizes one optional purpose into a safe, one-sentence metadata value. */
+/**
+ * Normalizes one optional purpose into a safe, one-sentence metadata value:
+ * trimmed, with runs of whitespace collapsed to one space.
+ *
+ * @param {?string} [value] Purpose text.
+ * @returns {?string} The normalized purpose, or null when it is absent or blank.
+ * @throws {TypeError} When the value is not a string, or holds `*` followed by `/`, which would close a JSDoc block.
+ */
 export function normalizeSchemaClassPurpose(value)
 {
     if (value === undefined || value === null) return null;
@@ -88,7 +95,13 @@ export function normalizeSchemaClassPurpose(value)
     return purpose;
 }
 
-/** Resolves one reviewed family-qualified class purpose, or null. */
+/**
+ * Resolves one reviewed family-qualified class purpose, or null.
+ *
+ * @param {?string} family Schema family, such as `trinityCore`.
+ * @param {?string} className Class name within the family.
+ * @returns {?string} The reviewed purpose, or null when there is none.
+ */
 export function resolveSchemaClassPurpose(family, className)
 {
     if (!family || !className) return null;

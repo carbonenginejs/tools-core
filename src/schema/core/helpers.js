@@ -212,6 +212,11 @@ function cloneValues(values)
 /**
  * Rejects a serialized class tag that is absent from the configured constructor
  * registry.
+ *
+ * @param {readonly string[]} classKeys Class tags the registry accepts.
+ * @param {string} key Class tag to check.
+ * @param {string} readerName Reader name, used in the error message.
+ * @throws {Error} When the tag is not in `classKeys`.
  */
 export function validateClassKey(classKeys, key, readerName)
 {
@@ -221,7 +226,16 @@ export function validateClassKey(classKeys, key, readerName)
     }
 }
 
-/** Validates both a serialized class tag and the constructor registered for it. */
+/**
+ * Validates both a serialized class tag and the constructor registered for it.
+ *
+ * @param {readonly string[]} classKeys Class tags the registry accepts.
+ * @param {string} type Class tag to check.
+ * @param {*} Class Value registered for the tag; it must be a constructor.
+ * @param {string} readerName Reader name, used in the error message.
+ * @throws {Error} When the tag is not in `classKeys`.
+ * @throws {TypeError} When `Class` is not a function.
+ */
 export function validateClass(classKeys, type, Class, readerName)
 {
     validateClassKey(classKeys, type, readerName);
@@ -249,7 +263,23 @@ function mergeClasses(values, classes, classKeys, readerName)
 
 /**
  * Normalizes reader options into a validated immutable configuration for one
- * class registry.
+ * class registry. The base values are copied, and each option present
+ * replaces its value; `classes` is merged into the base classes.
+ *
+ * @param {object} base Values to start from, such as `DEFAULT_VALUES`.
+ * @param {object} options Reader options.
+ * @param {string} [options.emit] `json` or `raw`.
+ * @param {?object} [options.fieldResolutions] Field resolution table.
+ * @param {?object} [options.schema] Schema document to read against.
+ * @param {boolean} [options.strictSchema] Fail on schema drift.
+ * @param {number} [options.version] Schema version; only the current one is accepted.
+ * @param {Object<string, Function>} [options.classes] Constructors by class tag.
+ * @param {readonly string[]} classKeys Class tags the registry accepts.
+ * @param {string} readerName Reader name, used in error messages.
+ * @returns {{emit: string, fieldResolutions: ?object, schema: ?object, strictSchema: boolean, version: number,
+ * classes: Object<string, Function>}} The new values.
+ * @throws {TypeError} When `options` is not an object, holds an unknown key, or an option has the wrong type.
+ * @throws {Error} When `emit` or `version` is not supported, or a class tag is unknown.
  */
 export function normalizeValues(base, options, classKeys, readerName)
 {
@@ -506,6 +536,14 @@ function isClassSchema(document)
 /**
  * Converts a scan report or schema input into the requested normalized schema
  * document.
+ *
+ * @param {string|ArrayBuffer|ArrayBufferView|object} input JSON text, a file or schema-tree directory path, UTF-8
+ * bytes, or a parsed document.
+ * @param {object} values Normalized reader values, from `normalizeValues`.
+ * @param {string} readerName Reader name, used in error messages.
+ * @returns {object} The normalized schema bundle or document, stamped with the schema version.
+ * @throws {TypeError} When the input is not a scan report or a schema document.
+ * @throws {Error} When the document's version is not supported, or strict mode finds unresolved schema issues.
  */
 export function emitSchema(input, values, readerName)
 {
@@ -2717,6 +2755,14 @@ function hydrateSchema(value, classes)
 /**
  * Reads schema input as raw metadata or hydrates it through the configured
  * constructors.
+ *
+ * @param {string|ArrayBuffer|ArrayBufferView|object} input JSON text, a file or schema-tree directory path, UTF-8
+ * bytes, or a parsed document.
+ * @param {object} values Normalized reader values, from `normalizeValues`.
+ * @param {string} [readerName="CjsFormatCarbon"] Reader name, used in error messages.
+ * @returns {object} The raw schema document when `values.emit` is `raw`, otherwise its hydrated object graph.
+ * @throws {TypeError} When the input is not a scan report or a schema document.
+ * @throws {Error} When the document's version is not supported, or strict mode finds unresolved schema issues.
  */
 export function readWithValues(input, values, readerName = "CjsFormatCarbon")
 {
@@ -2728,6 +2774,15 @@ export function readWithValues(input, values, readerName = "CjsFormatCarbon")
 /**
  * Summarizes normalized schema identity, document kind, and contained class
  * metadata.
+ *
+ * @param {string|ArrayBuffer|ArrayBufferView|object} input JSON text, a file or schema-tree directory path, UTF-8
+ * bytes, or a parsed document.
+ * @param {object} values Normalized reader values, from `normalizeValues`.
+ * @param {string} [readerName="CjsFormatCarbon"] Reader name, used in error messages.
+ * @returns {object} The schema name and version, the document `kind`, and counts of what it holds; a bundle also
+ * carries its generation time and Carbon root, and a class its family and class names.
+ * @throws {TypeError} When the input is not a scan report or a schema document.
+ * @throws {Error} When the document's version is not supported, or strict mode finds unresolved schema issues.
  */
 export function inspectWithValues(input, values, readerName = "CjsFormatCarbon")
 {
@@ -2777,6 +2832,14 @@ export function inspectWithValues(input, values, readerName = "CjsFormatCarbon")
 /**
  * Projects normalized schema input into the Black-definition records consumed by
  * runtime readers.
+ *
+ * @param {string|ArrayBuffer|ArrayBufferView|object} input JSON text, a file or schema-tree directory path, UTF-8
+ * bytes, or a parsed document.
+ * @param {object} values Normalized reader values, from `normalizeValues`.
+ * @param {string} [readerName="CjsFormatCarbon"] Reader name, used in error messages.
+ * @returns {object} The Black-definition document, or one class's definition for a class document.
+ * @throws {TypeError} When the input is not a scan report or a schema document.
+ * @throws {Error} When the document's version is not supported, or strict mode finds unresolved schema issues.
  */
 export function readBlackDefinitionsWithValues(input, values, readerName = "CjsFormatCarbon")
 {
@@ -2784,7 +2847,19 @@ export function readBlackDefinitionsWithValues(input, values, readerName = "CjsF
     return projectBlackDefinitions(schema, readerName);
 }
 
-/** Emits normalized schema files beneath a validated output root. */
+/**
+ * Emits normalized schema files beneath a validated output root.
+ *
+ * @param {string|ArrayBuffer|ArrayBufferView|object} input JSON text, a file or schema-tree directory path, UTF-8
+ * bytes, or a parsed document.
+ * @param {string} outputRoot Directory the files are written under.
+ * @param {object} values Normalized reader values, from `normalizeValues`.
+ * @param {string} [readerName="CjsFormatCarbon"] Reader name, used in error messages.
+ * @returns {{schema: string, schemaVersion: number, outputRoot: string, files: Array<{kind: string, path: string}>}}
+ * The resolved output root and every file written, relative to it.
+ * @throws {TypeError} When the output root is empty, or the input is not a schema document that can be written.
+ * @throws {Error} When the document's version is not supported, or strict mode finds unresolved schema issues.
+ */
 export function writeWithValues(input, outputRoot, values, readerName = "CjsFormatCarbon")
 {
     if (typeof outputRoot !== "string" || !outputRoot.trim())
@@ -2796,7 +2871,21 @@ export function writeWithValues(input, outputRoot, values, readerName = "CjsForm
     return writeSchemaFiles(schema, outputRoot, readerName);
 }
 
-/** Writes projected Black-definition modules beneath a validated output root. */
+/**
+ * Writes projected Black-definition modules beneath a validated output root.
+ * A dated definitions file that already exists with other content is never
+ * overwritten.
+ *
+ * @param {string|ArrayBuffer|ArrayBufferView|object} input JSON text, a file or schema-tree directory path, UTF-8
+ * bytes, or a parsed document.
+ * @param {string} outputRoot Directory the files are written under.
+ * @param {object} values Normalized reader values, from `normalizeValues`.
+ * @param {string} [readerName="CjsFormatCarbon"] Reader name, used in error messages.
+ * @returns {{schema: string, schemaVersion: number, outputRoot: string, files: Array<{kind: string, path: string}>}}
+ * The resolved output root and every file written, relative to it.
+ * @throws {TypeError} When the output root is empty, or the input is not a schema document that can be written.
+ * @throws {Error} When a different snapshot with the same date already exists, or the input is rejected.
+ */
 export function writeBlackDefinitionsWithValues(input, outputRoot, values, readerName = "CjsFormatCarbon")
 {
     if (typeof outputRoot !== "string" || !outputRoot.trim())
@@ -3359,7 +3448,12 @@ function blackDefinitionDate(value)
 
 /**
  * Recursively converts typed arrays and object graphs to JSON-compatible data
- * while rejecting cycles.
+ * while rejecting cycles. An object with `toJSON` is converted through it.
+ *
+ * @param {*} value Value to convert; primitives are returned unchanged.
+ * @param {WeakSet<object>} [seen=new WeakSet()] Objects on the current path, used to detect cycles.
+ * @returns {*} The JSON-compatible copy.
+ * @throws {TypeError} When the graph is circular.
  */
 export function toJsonValue(value, seen = new WeakSet())
 {

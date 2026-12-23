@@ -183,7 +183,13 @@ const RESOURCE_PATH_MEMBERS = new Map([
     ["TriTextureParameter", new Set(["resourcePath"])],
 ]);
 
-/** Whether an explicitly reviewed string member names a resource address. */
+/**
+ * Whether an explicitly reviewed string member names a resource address.
+ *
+ * @param {string} className Class name.
+ * @param {string} memberName Member name on that class.
+ * @returns {boolean} True when the member is listed as a resource path.
+ */
 export function isResourcePathMember(className, memberName)
 {
     return RESOURCE_PATH_MEMBERS.get(className)?.has(memberName) === true;
