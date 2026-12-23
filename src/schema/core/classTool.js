@@ -2680,7 +2680,8 @@ function renderCarbonLineage(lineage, className, options, isJs)
 
 /**
  * Render a source-shaped class file from derived expected fields.
- * options: { js, doc, sourceRefs }
+ * options: { js, doc, sourceRefs, exposureRows, cppMethods } (cppMethods: the C++ method names of the class and its
+ * bases, from the carbon-blue reports, so glue knows when its exposed name is already a method's).
  */
 export function renderClassFile(expected, options = {})
 {
@@ -2695,6 +2696,7 @@ export function renderClassFile(expected, options = {})
     const baseClass = carbonLineage.baseClass;
     const fields = (expected.fields || []).map(explicitReferenceField);
     const methods = expected.methods || [];
+    const cppMethods = options.cppMethods ?? new Set();
 
     // Enums routed to a shared runtime subpath are imported and
     // aliased as class statics rather than inlined, so a single source owns the
@@ -2779,7 +2781,7 @@ export function renderClassFile(expected, options = {})
     const classDoc = purpose || `${jsClassName} (${family}) - generated${meta.shapeHash ? ` from schema shapeHash ${shortHash(meta.shapeHash)}` : ""}.`;
     // A Carbon class Blue does not expose says so in its JSDoc.
     lines.push(carbonLineage.exposed ? `/** ${classDoc} */` : `/**\n * ${classDoc}\n *\n * @carbon\n */`);
-    for (const line of renderDefineBag(className, carbonLineage, fields, methods, meta.inheritedRows, options.exposureRows)) lines.push(line);
+    for (const line of renderDefineBag(className, carbonLineage, fields, methods, meta.inheritedRows, options.exposureRows, cppMethods)) lines.push(line);
     lines.push(`export class ${jsClassName}${baseClass ? ` extends ${baseClass}` : ""}`);
     lines.push("{");
     lines.push("");
@@ -2830,7 +2832,7 @@ export function renderClassFile(expected, options = {})
     emittedMethods.forEach((method, index) =>
     {
         if (index > 0) lines.push("");
-        const jsName = methodJsName(method);
+        const jsName = methodJsName(method, cppMethods);
         // A glue method takes the exposed name, so its JS name is not Carbon's.
         const renamed = method.target && method.target !== jsName ? [ `@renamed ${method.target}` ] : [];
         // Glue that takes or returns a PyObject is an exposed method like any other: ported, its argument unpacking dropped.
@@ -2942,14 +2944,19 @@ function isPythonConstruction(method)
 }
 
 /**
- * A method's JavaScript name: the C++ method it maps keeps its Carbon name, and Python glue takes the exposed name.
+ * A method's JavaScript name: the C++ method it maps keeps its Carbon name, and Python glue takes the exposed name,
+ * unless the class or a base already has a C++ method of that name: then the glue keeps its own (Tr2Mesh's
+ * PySetGeometryRes beside SetGeometryRes, Tr2Mesh.cpp:202-206), and a porter folds it into that method when it only
+ * calls it.
  *
  * @param {object} method An expected method record.
+ * @param {Set<string>} cppMethods The C++ method names of the class and its bases.
  * @returns {string} The name.
  */
-function methodJsName(method)
+function methodJsName(method, cppMethods)
 {
-    return method.target && !GLUE_METHOD.test(method.target) ? method.target : method.name;
+    if (!method.target || !GLUE_METHOD.test(method.target)) return method.target || method.name;
+    return cppMethods.has(method.name) ? method.target : method.name;
 }
 
 function renderMethodDecl(name, isJs, tsReturnType = "never")
@@ -3358,9 +3365,10 @@ function renderInheritedRow(row)
  * @param {Array<object>} methods The expected methods.
  * @param {Array<object>|undefined} inheritedRows Rows for members a base exposes.
  * @param {Array<object>|undefined} exposureRows The scan's rows for the class, or undefined.
+ * @param {Set<string>} cppMethods The C++ method names of the class and its bases.
  * @returns {string[]} The decorator's lines.
  */
-function renderDefineBag(className, lineage, fields, methods, inheritedRows, exposureRows)
+function renderDefineBag(className, lineage, fields, methods, inheritedRows, exposureRows, cppMethods)
 {
     const name = JSON.stringify(className.split(".").join("::"));
     if (!lineage.exposed)
@@ -3398,7 +3406,7 @@ function renderDefineBag(className, lineage, fields, methods, inheritedRows, exp
     {
         if (!(method.macro in METHOD_MODE) || isPythonConstruction(method)) continue;
         const exposed = method.blueName || method.name;
-        const text = renderMethodRow({ ...method, numOptional: method.numOptional ?? scannedCount(exposed) }, methodJsName(method));
+        const text = renderMethodRow({ ...method, numOptional: method.numOptional ?? scannedCount(exposed) }, methodJsName(method, cppMethods));
         rows.push({ text, at: position("METHOD", exposed) });
     }
     const icacheable = scanned.findIndex(row => row.kind === "ICACHEABLE");

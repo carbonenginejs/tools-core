@@ -695,3 +695,21 @@ test("generated classes take their base from Carbon, never from an option", () =
     assert.match(unresolved, /\/\/ Review: NativeBase has no module to import from/);
 });
 
+
+test("glue takes the exposed name, or keeps its own where a C++ method of that name exists", () =>
+{
+    const doc = {
+        family: "eve", blueClass: "FixtureGlue", cppClass: "FixtureGlue", blue: { exposures: [ { name: "FixtureGlue" } ], interfaces: [] },
+        methods: [
+            { blueName: "SetGeometryRes", target: "PySetGeometryRes", macro: "MAP_METHOD_AS_METHOD" },
+            { blueName: "Register", target: "PyRegister", macro: "MAP_METHOD_AS_METHOD" }
+        ]
+    };
+    const expected = deriveExpectedFields(doc);
+    // Tr2Mesh.cpp:202-206: PySetGeometryRes clears the path, then calls the C++ SetGeometryRes.
+    const source = renderClassFile(expected, { doc, js: true, cppMethods: new Set([ "SetGeometryRes" ]) });
+    assert.ok(source.includes('[ be.METHOD, "SetGeometryRes", be.AS_METHOD, "PySetGeometryRes" ]'), source);
+    assert.match(source, /\n  PySetGeometryRes\(\.\.\.args\)/);
+    assert.ok(source.includes('[ be.METHOD, "Register", be.AS_METHOD ]'), source);
+    assert.match(source, /@renamed PyRegister/);
+});

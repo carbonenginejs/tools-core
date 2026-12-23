@@ -44,6 +44,39 @@ function exposureRowsFor(className)
     return undefined;
 }
 
+/**
+ * The C++ method names of a class and its bases, as the carbon-blue reports record them, the first report holding a
+ * class winning, so a glue method knows when its exposed name is already a method's.
+ *
+ * @param {string} className The Carbon class.
+ * @returns {Set<string>} The method names.
+ */
+function cppMethodsFor(className)
+{
+    const records = new Map();
+    for (const file of [ "latest.json", "trinity-root-latest.json" ])
+    {
+        const full = path.join(REPORTS, file);
+        if (!fs.existsSync(full)) continue;
+        for (const record of JSON.parse(fs.readFileSync(full, "utf8")).classes)
+        {
+            if (!records.has(record.name)) records.set(record.name, record);
+        }
+    }
+    const names = new Set();
+    const seen = new Set();
+    const collect = name =>
+    {
+        const record = records.get(name.split("<")[0].split("::").pop());
+        if (record === undefined || seen.has(record)) return;
+        seen.add(record);
+        for (const method of record.methods || []) names.add(method.name);
+        for (const base of record.bases || []) collect(base);
+    };
+    collect(className);
+    return names;
+}
+
 const HELP = `Usage:
   carbon-class --emit <ClassName> [--family <f>] [--schema <doc.json>] [--out <file>]
   carbon-class --emit-enums [--family <f>] [--schema <enums.json>] [--out <file>]
@@ -212,7 +245,8 @@ function runEmit(options)
 
     const exposureRows = exposureRowsFor(doc.cppClass || doc.blueClass || className);
     if (exposureRows === undefined) process.stderr.write(`carbon-class: no carbon-blue report holds ${className}; its members follow the schema's order.\n`);
-    const text = renderClassFile(expected, { js: options.js, doc, resolveDoc: resolverFor(schemaRoot), exposureRows });
+    const cppMethods = cppMethodsFor(doc.cppClass || doc.blueClass || className);
+    const text = renderClassFile(expected, { js: options.js, doc, resolveDoc: resolverFor(schemaRoot), exposureRows, cppMethods });
 
     if (options.out)
     {
