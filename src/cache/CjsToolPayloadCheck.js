@@ -2,6 +2,24 @@ import crypto from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { isResFileAddressFor, parseResFileAddress } from "@carbonenginejs/runtime/utils/resfile";
 
+/** @typedef {import("./CjsToolCache.js").CjsToolCache} CjsToolCache */
+
+/**
+ * What a stored payload name is, as `CjsToolPayloadCheck.describe` reads it.
+ *
+ * @typedef {object} CjsToolPayloadDescription
+ * @property {"original"|"compressed"|"converted"|"unaddressed"} kind The name's form.
+ * @property {boolean} compressed Whether the name ends in `.gz`.
+ * @property {string} [address] The content address the payload is checked
+ *   against; absent for `unaddressed`.
+ * @property {string} [checksum] The md5 named by that address; absent for
+ *   `unaddressed`.
+ * @property {string} [suffix] The conversion suffix, such as `png`; only for
+ *   `converted`.
+ * @property {string} [name] The lower-cased, trimmed name; only for
+ *   `unaddressed`.
+ */
+
 // Every resource hash check routes through this class, and it is the one place
 // that states how a stored payload relates to the bytes CCP published.
 //
@@ -48,6 +66,18 @@ export class CjsToolPayloadCheck
      * Validates bytes against a record's `uncompressedSize` and `checksum`
      * (md5), throwing on a mismatch; returns them as a Buffer. The check every
      * first download goes through.
+     *
+     * A record field that is absent (or a null size) is not checked.
+     *
+     * @param {Uint8Array|ArrayBuffer} bytes Bytes to check; copied into a Buffer.
+     * @param {object} record Index record that names the expected identity.
+     * @param {string} [record.logicalPath] Resource path, used in messages.
+     * @param {number|null} [record.uncompressedSize] Expected byte length.
+     * @param {string} [record.checksum] Expected hex md5, any case.
+     * @param {string} [label=record.logicalPath ?? "resource"] Name used in
+     *   error messages.
+     * @returns {Buffer} The bytes as a Buffer.
+     * @throws {Error} When the byte length or the md5 does not match the record.
      */
     static validateBytes(bytes, record, label = record?.logicalPath ?? "resource")
     {
@@ -70,7 +100,12 @@ export class CjsToolPayloadCheck
         return buffer;
     }
 
-    /** Hex md5 of some bytes. */
+    /**
+     * Hex md5 of some bytes.
+     *
+     * @param {Uint8Array|string} bytes Bytes to hash; a string is hashed as UTF-8.
+     * @returns {string} Lower-case hexadecimal md5 digest.
+     */
     static md5(bytes)
     {
         return crypto.createHash("md5").update(bytes).digest("hex");
@@ -79,6 +114,13 @@ export class CjsToolPayloadCheck
     /**
      * Says what a stored payload name is: an `original`, its `compressed` copy,
      * a `converted` form keyed by its source address, or `unaddressed`.
+     *
+     * The name is trimmed and lower-cased first; a trailing `.gz` sets
+     * `compressed` and is removed before the address is parsed.
+     *
+     * @param {string} storedName Stored payload name, such as an address, an
+     *   address plus `.gz`, or an address plus a conversion suffix.
+     * @returns {CjsToolPayloadDescription} What the name is.
      */
     static describe(storedName)
     {
@@ -116,6 +158,11 @@ export class CjsToolPayloadCheck
     /**
      * Reads a payload's ORIGINAL bytes from the cache, raw or unzipped from its
      * `.gz` copy, or null when neither is stored.
+     *
+     * @param {CjsToolCache} cache Cache to read from.
+     * @param {string} address Content address of the original payload.
+     * @returns {Promise<Buffer|null>} The original bytes, or null when neither
+     *   the raw nor the gzipped payload is stored.
      */
     static async readOriginal(cache, address)
     {
@@ -132,7 +179,15 @@ export class CjsToolPayloadCheck
      * index `record` for the stored name additionally checks its own bytes, and
      * an optional `logicalPath` checks the address's path half.
      *
-     * @returns {Promise<{status: "ok"|"mismatch"|"missing"|"unverifiable", reason: String, description: Object}>}
+     * @param {CjsToolCache} cache Cache holding the stored payload.
+     * @param {string} storedName Stored payload name, as `describe` reads it.
+     * @param {object} [options={}] Extra identity to check against.
+     * @param {object|null} [options.record=null] Index record for the stored
+     *   name itself, as `validateBytes` takes it.
+     * @param {string|null} [options.logicalPath=null] Resource path the address
+     *   must be for.
+     * @returns {Promise<{status: "ok"|"mismatch"|"missing"|"unverifiable", reason: string, description: CjsToolPayloadDescription}>}
+     *   The outcome, a short human-readable reason, and what the name is.
      */
     static async verifyStored(cache, storedName, { record = null, logicalPath = null } = {})
     {

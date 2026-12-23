@@ -35,11 +35,15 @@ export const DEFAULT_CACHE_SEGMENTS = Object.freeze([ ".cache", "tool-core" ]);
 /**
  * Resolves the cache root.
  *
- * @param {String} [directory] - an explicit root, which always wins
- * @param {Object} [options]
- * @param {Object} [options.env] - environment to read, for tests
- * @param {String} [options.cwd] - working directory, for tests
- * @returns {String} an absolute path
+ * Order: the explicit argument, then `CJS_TOOL_CACHE` from the environment
+ * (loading `.env` first when no test environment is given), then
+ * `.cache/tool-core` under the working directory.
+ *
+ * @param {string} [directory] - an explicit root, which always wins
+ * @param {object} [options={}] - test overrides
+ * @param {object} [options.env] - environment to read, for tests
+ * @param {string} [options.cwd] - working directory, for tests
+ * @returns {string} an absolute path
  */
 export function resolveCacheRoot(directory, options = {})
 {
@@ -67,6 +71,12 @@ export function resolveCacheRoot(directory, options = {})
  * Callers use this to say so out loud. A cache root that moves with the shell
  * is the one thing about this that surprises people, and it is invisible until
  * a 75 MB download that should have been a cache hit times out.
+ *
+ * @param {string} resolved - a cache root, as `resolveCacheRoot` returned it
+ * @param {object} [options={}] - test overrides
+ * @param {string} [options.cwd] - working directory, for tests
+ * @returns {boolean} true when the root is `.cache/tool-core` under the
+ *   working directory
  */
 export function isDefaultCacheRoot(resolved, options = {})
 {

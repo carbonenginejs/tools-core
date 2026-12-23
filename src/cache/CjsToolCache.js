@@ -18,6 +18,9 @@ export class CjsToolCache
      * an argument default is evaluated per construction site and this one was
      * copied into three bins besides — so setting the variable moved the cache
      * for none of them.
+     *
+     * @param {string} [directory] Explicit cache root; when omitted the root
+     *   comes from `CJS_TOOL_CACHE` or the working-directory default.
      */
     constructor(directory)
     {
@@ -25,7 +28,18 @@ export class CjsToolCache
         Object.freeze(this);
     }
 
-    /** Gets one content-addressed payload path under the shared ResFiles tree. */
+    /**
+     * Gets one content-addressed payload path under the shared ResFiles tree.
+     *
+     * The storage path is split on `/` (backslashes are accepted) and must
+     * start with its two-character hexadecimal shard.
+     *
+     * @param {string} storagePath Indexed storage path, shard first.
+     * @returns {string} Absolute payload path under `<root>/ResFiles`.
+     * @throws {TypeError} When the storage path is empty, has no shard, or holds
+     *   an empty, `.`, `..`, `:` or NUL segment.
+     * @throws {Error} When the joined path escapes the cache root.
+     */
     GetRemoteFilePath(storagePath)
     {
         const segments = NormalizeStoragePath(storagePath);
@@ -38,6 +52,20 @@ export class CjsToolCache
      *
      * Target is the only operational identity; game and provider never select
      * a cache tree.
+     *
+     * Accepts either positional `(target, build, fileName)` or an identity
+     * object `{ target, build, fileName }`; in the object form the second
+     * argument, when given, overrides the identity's file name.
+     *
+     * @param {string|{target: string, build: (string|number), fileName?: string}} targetOrIdentity
+     *   Target id, or an identity object.
+     * @param {string|number} [buildValue] Exact build in positional form; the
+     *   file name override in object form.
+     * @param {string} [fileNameValue] Index file name in positional form.
+     * @returns {string} Absolute path
+     *   `<root>/targets/<target>/builds/<build>/indexes/<fileName>`.
+     * @throws {TypeError} When the target, build or file name is invalid.
+     * @throws {Error} When the joined path escapes the cache root.
      */
     GetIndexPath(targetOrIdentity, buildValue, fileNameValue)
     {
@@ -58,7 +86,22 @@ export class CjsToolCache
         );
     }
 
-    /** Gets a deterministic generated artifact path for one exact build. */
+    /**
+     * Gets a deterministic generated artifact path for one exact build.
+     *
+     * The file is `<name>_<version>.<extension>` under
+     * `<root>/custom/targets/<target>/builds/<build>`.
+     *
+     * @param {object} identity Artifact identity.
+     * @param {string} identity.target Target id.
+     * @param {string|number} identity.build Exact build.
+     * @param {string} identity.name Artifact name.
+     * @param {string} [identity.version="v1"] Artifact version token.
+     * @param {string} [identity.extension="json"] File extension, without the dot.
+     * @returns {string} Absolute artifact path.
+     * @throws {TypeError} When a token, the build or the extension is invalid.
+     * @throws {Error} When the joined path escapes the cache root.
+     */
     GetCustomPath(identity)
     {
         const {
@@ -84,7 +127,19 @@ export class CjsToolCache
         );
     }
 
-    /** Reads cached index bytes or returns null when absent. */
+    /**
+     * Reads cached index bytes or returns null when absent.
+     *
+     * Arguments follow `GetIndexPath`, positional or identity-object form.
+     *
+     * @param {string|{target: string, build: (string|number), fileName?: string}} target
+     *   Target id, or an identity object.
+     * @param {string|number} [build] Exact build, or the file name override in
+     *   object form.
+     * @param {string} [fileName] Index file name in positional form.
+     * @returns {Promise<{cachePath: string, bytes: Buffer}|null>} The frozen
+     *   cached path and bytes, or null when the file does not exist.
+     */
     async ReadIndex(target, build, fileName)
     {
         const cachePath = this.GetIndexPath(target, build, fileName);
@@ -93,7 +148,20 @@ export class CjsToolCache
         return bytes ? Object.freeze({ cachePath, bytes }) : null;
     }
 
-    /** Replaces cached index bytes at their exact target/build path. */
+    /**
+     * Replaces cached index bytes at their exact target/build path.
+     *
+     * The bytes go to a temporary file that is then renamed over the target.
+     *
+     * @param {string|{target: string, build: (string|number), fileName?: string}} target
+     *   Target id, or an identity object.
+     * @param {string|number} [build] Exact build, or the file name override in
+     *   object form.
+     * @param {string} [fileName] Index file name in positional form.
+     * @param {Uint8Array|ArrayBuffer} bytes Index bytes to store.
+     * @returns {Promise<string>} The absolute path written.
+     * @throws {TypeError} When `bytes` is neither a Uint8Array nor an ArrayBuffer.
+     */
     async WriteIndex(target, build, fileName, bytes)
     {
         const cachePath = this.GetIndexPath(target, build, fileName);
@@ -107,6 +175,10 @@ export class CjsToolCache
      * Reads one shared content-addressed payload, or null when absent. Not
      * re-hashed: bytes are validated once, when first downloaded, and written
      * atomically, so a cached payload is either complete or missing.
+     *
+     * @param {string} storagePath Indexed storage path, shard first.
+     * @returns {Promise<{bytes: Buffer, cachePath: string}|null>} The frozen
+     *   bytes and their path, or null when the payload is not cached.
      */
     async ReadRemote(storagePath)
     {
@@ -125,6 +197,12 @@ export class CjsToolCache
      * Writes one immutable payload into the shared ResFiles tree; an existing
      * payload at the same content address is kept. The caller validated the
      * bytes when it downloaded them.
+     *
+     * @param {string} storagePath Indexed storage path, shard first.
+     * @param {Uint8Array|ArrayBuffer} bytes Validated payload bytes.
+     * @returns {Promise<{cachePath: string, cacheHit: boolean}>} The frozen
+     *   payload path, with `cacheHit` true when a payload was already there.
+     * @throws {TypeError} When `bytes` is neither a Uint8Array nor an ArrayBuffer.
      */
     async WriteRemote(storagePath, bytes)
     {
@@ -140,7 +218,16 @@ export class CjsToolCache
         return Object.freeze({ cachePath, cacheHit: !written });
     }
 
-    /** Writes pretty JSON to a deterministic generated-output path. */
+    /**
+     * Writes pretty JSON to a deterministic generated-output path.
+     *
+     * The value is serialized with two-space indentation and a trailing
+     * newline, then replaced atomically at `GetCustomPath(identity)`.
+     *
+     * @param {object} identity Artifact identity, as `GetCustomPath` takes it.
+     * @param {*} value JSON-serializable value to write.
+     * @returns {Promise<string>} The absolute path written.
+     */
     async WriteCustom(identity, value)
     {
         const filePath = this.GetCustomPath(identity);
@@ -151,7 +238,21 @@ export class CjsToolCache
         return filePath;
     }
 
-    /** Writes canonical JSON plus a deterministic .json.gz distribution sibling. */
+    /**
+     * Writes canonical JSON plus a deterministic .json.gz distribution sibling.
+     *
+     * Delegates to `CjsToolLibraryArtifact.write` at `GetCustomPath(identity)`,
+     * whose extension must therefore be `json`.
+     *
+     * @param {object} identity Artifact identity, as `GetCustomPath` takes it.
+     * @param {*} value JSON-serializable library value.
+     * @param {object} [options={}] Library write options.
+     * @param {boolean} [options.compact=false] Writes the JSON without
+     *   indentation.
+     * @param {number} [options.gzipLevel=9] Gzip compression level.
+     * @returns {Promise<{jsonPath: string, gzipPath: string, jsonBytes: number, gzipBytes: number}>}
+     *   The frozen paths and byte sizes of both files.
+     */
     async WriteCustomLibrary(identity, value, options = {})
     {
         return CjsToolLibraryArtifact.write(this.GetCustomPath(identity), value, options);

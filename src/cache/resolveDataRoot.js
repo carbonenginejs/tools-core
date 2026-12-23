@@ -44,10 +44,14 @@ export const DEFAULT_DATA_DIRECTORY = path.join(PACKAGE_DIRECTORY, "data.local")
 /**
  * Resolves the durable data root.
  *
- * @param {String} [directory] - an explicit root, which always wins
- * @param {Object} [options]
- * @param {Object} [options.env] - environment to read, for tests
- * @returns {String} an absolute path
+ * Order: the explicit argument, then `CJS_TOOL_DATA` from the environment
+ * (loading `.env` first when no test environment is given), then
+ * `data.local` beside the package.
+ *
+ * @param {string} [directory] - an explicit root, which always wins
+ * @param {object} [options={}] - test overrides
+ * @param {object} [options.env] - environment to read, for tests
+ * @returns {string} an absolute path
  */
 export function resolveDataRoot(directory, options = {})
 {
