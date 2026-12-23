@@ -5,6 +5,8 @@ import { CjsBlackFormat } from "@carbonenginejs/runtime/blue/formats/black";
 import "@carbonenginejs/runtime";
 import * as utils from "../utils.js";
 
+/** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
+
 /**
  * Front-facing Black (`.black`) resource reader: fetch through an index
  * source, then parse.
@@ -34,10 +36,11 @@ export class CjsToolBlack
      * Fetches one Black resource through an opened index source and reads it
      * into JSON-compatible public payload data.
      *
-     * @param {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} source Opened cached resource source.
+     * @param {CjsToolIndexSource} source Opened cached resource source.
      * @param {string} logicalPath Exact `res:/`-scheme logical path to a `.black` resource.
      * @param {object} [options] `fetch` (source.Fetch options) and `read` (CjsBlackFormat read options).
      * @returns {Promise<object>} Plain JSON-compatible payload data.
+     * @throws {TypeError} When `source` has no `Fetch`, or `options` is not an object.
      */
     static async fetchJson(source, logicalPath, options = {})
     {
