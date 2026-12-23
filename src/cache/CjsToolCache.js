@@ -6,6 +6,17 @@ import { CjsToolLibraryArtifact } from "../library/CjsToolLibraryArtifact.js";
 import * as utils from "../utils.js";
 import { resolveCacheRoot } from "./resolveCacheRoot.js";
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * The identity-object form of a build-index address.
+ *
+ * @typedef {object} CjsToolCacheIndexIdentity
+ * @property {string} target Target id.
+ * @property {string|number} build Exact build.
+ * @property {string} [fileName] Index file name.
+ */
+
 /** Shared game-compatible cache for every CarbonEngineJS Node tool. */
 export class CjsToolCache
 {
@@ -57,7 +68,7 @@ export class CjsToolCache
      * object `{ target, build, fileName }`; in the object form the second
      * argument, when given, overrides the identity's file name.
      *
-     * @param {string|{target: string, build: (string|number), fileName?: string}} targetOrIdentity
+     * @param {string|CjsToolCacheIndexIdentity} targetOrIdentity
      *   Target id, or an identity object.
      * @param {string|number} [buildValue] Exact build in positional form; the
      *   file name override in object form.
@@ -132,7 +143,7 @@ export class CjsToolCache
      *
      * Arguments follow `GetIndexPath`, positional or identity-object form.
      *
-     * @param {string|{target: string, build: (string|number), fileName?: string}} target
+     * @param {string|CjsToolCacheIndexIdentity} target
      *   Target id, or an identity object.
      * @param {string|number} [build] Exact build, or the file name override in
      *   object form.
@@ -153,7 +164,7 @@ export class CjsToolCache
      *
      * The bytes go to a temporary file that is then renamed over the target.
      *
-     * @param {string|{target: string, build: (string|number), fileName?: string}} target
+     * @param {string|CjsToolCacheIndexIdentity} target
      *   Target id, or an identity object.
      * @param {string|number} [build] Exact build, or the file name override in
      *   object form.
@@ -225,7 +236,7 @@ export class CjsToolCache
      * newline, then replaced atomically at `GetCustomPath(identity)`.
      *
      * @param {object} identity Artifact identity, as `GetCustomPath` takes it.
-     * @param {*} value JSON-serializable value to write.
+     * @param {JsonValue} value JSON-serializable value to write.
      * @returns {Promise<string>} The absolute path written.
      */
     async WriteCustom(identity, value)
@@ -245,7 +256,7 @@ export class CjsToolCache
      * whose extension must therefore be `json`.
      *
      * @param {object} identity Artifact identity, as `GetCustomPath` takes it.
-     * @param {*} value JSON-serializable library value.
+     * @param {JsonValue} value JSON-serializable library value.
      * @param {object} [options={}] Library write options.
      * @param {boolean} [options.compact=false] Writes the JSON without
      *   indentation.
