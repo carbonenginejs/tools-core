@@ -40,6 +40,7 @@ import * as utils from "../utils.js";
 /** @typedef {import("../sof/CjsToolSofRepository.js").CjsToolSofRepository} CjsToolSofRepository */
 /** @typedef {import("../sof/CjsToolSofRepository.js").CjsToolSofCatalog} CjsToolSofCatalog */
 /** @typedef {import("../weapon/CjsToolWeaponBuilder.js").CjsToolWeaponLibrary} CjsToolWeaponLibrary */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 /**
  * One parsed `/{target}/{build}/{topic}/{path}` request route.
@@ -3118,7 +3119,7 @@ export class CjsToolHttpProxy
      * the pattern is generated against the build's SKINR library.
      *
      * @param {CjsToolTargetRoute} route The parsed route.
-     * @param {object} skin SKINR payload, as ESI sends it.
+     * @param {Object<string, JsonValue>} skin SKINR payload, as ESI sends it.
      * @param {http.ServerResponse} response The response to write.
      * @throws {TypeError} When the payload has no `ship_type_id`, or generation
      *   rejects it (status 400).
@@ -3742,7 +3743,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route; its topic is
      *   `fitting`.
      * @param {URL} url The parsed request URL, for `lang`.
-     * @param {{fitting?: object, text?: string, fit?: string}|null} body The
+     * @param {{fitting?: Object<string, JsonValue>, text?: string, fit?: string}|null} body The
      *   POST body (an ESI `fitting` record, or pasted `text`), or null for a
      *   GET.
      * @param {http.ServerResponse} response The response to write.
