@@ -39,6 +39,63 @@ import { Payload, ResolveName } from "../dogma/CjsToolDogma.js";
 
 /** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
 /** @typedef {import("../localisation/CjsToolLocalisation.js").CjsToolLocalisation} CjsToolLocalisation */
+/** @typedef {import("../dogma/CjsToolDogma.js").CjsToolResolvedName} CjsToolResolvedName */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * One named item of a recipe or of a reprocessing yield.
+ *
+ * @typedef {object} CjsToolIndustryItem
+ * @property {number} typeID The item's type.
+ * @property {CjsToolResolvedName|null} name The type's name, or null when the type is unknown.
+ * @property {number|null} quantity How many, or null when the entry gives none.
+ * @property {number} [probability] The product's chance; invention products only.
+ */
+
+/**
+ * One named skill an activity requires.
+ *
+ * @typedef {object} CjsToolIndustrySkill
+ * @property {number} typeID The skill's type.
+ * @property {CjsToolResolvedName|null} name The skill's name, or null when the type is unknown.
+ * @property {number|null} level The level required, or null when the entry gives none.
+ */
+
+/**
+ * A blueprint's manufacturing recipe.
+ *
+ * @typedef {object} CjsToolIndustryManufacturing
+ * @property {number|null} time The activity's time, or null.
+ * @property {Array<CjsToolIndustryItem>} materials What it consumes.
+ * @property {Array<CjsToolIndustryItem>} products What it makes.
+ * @property {Array<CjsToolIndustrySkill>} skills What it requires.
+ */
+
+/**
+ * The blueprint that produces a type.
+ *
+ * @typedef {object} CjsToolIndustryBlueprint
+ * @property {number} typeID The blueprint's type.
+ * @property {CjsToolResolvedName|null} name The blueprint's name, or null.
+ * @property {number|null} maxProductionLimit The most runs one job takes, or null.
+ * @property {Array<string>} activities The blueprint's activity names, sorted.
+ * @property {CjsToolIndustryManufacturing|null} manufacturing The manufacturing recipe, or null when the
+ *   blueprint has none.
+ */
+
+/**
+ * What `CjsToolIndustry.Type` answers for one type.
+ *
+ * @typedef {object} CjsToolIndustryAnswer
+ * @property {string} target The source's target.
+ * @property {string} provider The source's provider.
+ * @property {string} build The source's exact build.
+ * @property {{typeID: number, name: (CjsToolResolvedName|null), groupID: (number|null)}} type The type.
+ * @property {CjsToolIndustryBlueprint|null} blueprint The blueprint that produces it, or null.
+ * @property {Array<CjsToolIndustryItem>} reprocessedMaterials What reprocessing it yields.
+ * @property {Array<{section: string, reason: string}>} unsupportedSections Each section that cannot be
+ *   answered, and why.
+ */
 
 /** Tables this service reads. */
 export const INDUSTRY_TABLES = Object.freeze([ "types", "blueprints", "typeMaterials" ]);
@@ -104,7 +161,7 @@ export class CjsToolIndustry
      * @param {number|string} typeID The type to join.
      * @param {object} [options={}] Join options.
      * @param {string|null} [options.language=null] Preferred language for names.
-     * @returns {Promise<object|null>} The identity, `type`, `blueprint`,
+     * @returns {Promise<CjsToolIndustryAnswer|null>} The identity, `type`, `blueprint`,
      *   `reprocessedMaterials` and `unsupportedSections`; null when the type does
      *   not exist.
      */
@@ -140,7 +197,7 @@ export class CjsToolIndustry
      * @param {string|null} language Preferred language for names.
      * @param {Array<{section: string, reason: string}>} unsupported Receives a
      *   record for a missing blueprint or manufacturing activity.
-     * @returns {Promise<object|null>} The blueprint's `typeID`, `name`,
+     * @returns {Promise<CjsToolIndustryBlueprint|null>} The blueprint's `typeID`, `name`,
      *   `maxProductionLimit`, `activities` and `manufacturing` recipe (null when it
      *   has none); null when no blueprint produces the type.
      */
@@ -191,7 +248,7 @@ export class CjsToolIndustry
      * @param {string|null} language Preferred language for names.
      * @param {Array<{section: string, reason: string}>} unsupported Receives a
      *   record when the type has no material composition.
-     * @returns {Promise<Array<object>>} The named materials; empty when the type has
+     * @returns {Promise<Array<CjsToolIndustryItem>>} The named materials; empty when the type has
      *   no `typeMaterials` row.
      */
     async #Reprocessed(typeID, language, unsupported)
@@ -216,10 +273,10 @@ export class CjsToolIndustry
      *
      * An entry with no numeric type is skipped.
      *
-     * @param {Array<object>|undefined} entries Entries carrying `typeID` or
+     * @param {Array<Object<string, JsonValue>>|undefined} entries Entries carrying `typeID` or
      *   `materialTypeID`, `quantity`, and for invention products `probability`.
      * @param {string|null} language Preferred language for names.
-     * @returns {Promise<Array<{typeID: number, name: object|null, quantity: number|null, probability?: number}>>}
+     * @returns {Promise<Array<CjsToolIndustryItem>>}
      *   One named item per entry.
      */
     async #Items(entries, language)
@@ -256,7 +313,7 @@ export class CjsToolIndustry
      * @param {Array<{typeID: number, level: number}>|undefined} entries The activity's
      *   skill requirements.
      * @param {string|null} language Preferred language for names.
-     * @returns {Promise<Array<{typeID: number, name: object|null, level: number|null}>>}
+     * @returns {Promise<Array<CjsToolIndustrySkill>>}
      *   One named skill per entry with a numeric type.
      */
     async #Skills(entries, language)
@@ -340,7 +397,7 @@ export class CjsToolIndustry
      *
      * @param {string} table The SDE table name.
      * @param {number|string} id The record key.
-     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     * @returns {Promise<Object<string, JsonValue>|null>} The row's payload, or null when absent.
      */
     async #Row(table, id)
     {
