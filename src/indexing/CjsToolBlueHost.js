@@ -1,6 +1,22 @@
 import { blue } from "@carbonenginejs/runtime/blue";
 import { CjsToolResFileSystemLocal } from "./CjsToolResFileSystemLocal.js";
 
+/** @typedef {import("./CjsToolResFileSystemLocal.js").CjsToolResFileSystemSource} CjsToolResFileSystemSource */
+
+/**
+ * Which exact build a source holds.
+ *
+ * @typedef {object} CjsToolBlueHostBuild
+ * @property {string} target The target name.
+ * @property {string|number} build The exact build.
+ */
+
+/**
+ * An exact-build source Blue's resMan reads through: its build, and the index reads a local file system makes.
+ *
+ * @typedef {CjsToolBlueHostBuild & CjsToolResFileSystemSource} CjsToolBlueHostSource
+ */
+
 /** Readers holding Blue's resMan now (`runShared`). */
 const shared = new Set();
 
@@ -28,8 +44,9 @@ export class CjsToolBlueHost
 
     /**
      * The protocol a build's files are read under: the target and build, lowercased to letters and digits.
-     * @param {{ target: string, build: string|number }} source The exact-build source.
+     * @param {CjsToolBlueHostBuild} source The exact-build source.
      * @returns {string} The protocol, without the colon.
+     * @throws {TypeError} When the protocol would be empty or `res`.
      */
     static getBuildProtocol(source)
     {
@@ -43,6 +60,7 @@ export class CjsToolBlueHost
      * @param {string} resPath A `res:` path.
      * @param {string} protocol The build protocol.
      * @returns {string} The same path under the build protocol.
+     * @throws {TypeError} When the path is not a `res:` path.
      */
     static toBuildPath(resPath, protocol)
     {
@@ -54,9 +72,11 @@ export class CjsToolBlueHost
     /**
      * Loads one object of an exact build through Blue's resMan, as Carbon's LoadObject does, under the build's own
      * protocol. The build's file system is registered on first use and stays.
-     * @param {{ target: string, build: string|number, Match: Function, Fetch: Function }} source The exact-build source.
+     * @param {CjsToolBlueHostSource} source The exact-build source.
      * @param {string} resPath The object's `res:` path.
-     * @returns {Promise<object>} The object resMan built.
+     * @returns {Promise<object>} The object resMan built; rejects with a TypeError when `resPath` is not a `res:`
+     *   path.
+     * @throws {TypeError} When the build has no usable protocol.
      */
     static loadObject(source, resPath)
     {
@@ -66,8 +86,9 @@ export class CjsToolBlueHost
 
     /**
      * Registers the build's file system under its protocol once.
-     * @param {object} source The exact-build source.
+     * @param {CjsToolBlueHostSource} source The exact-build source.
      * @returns {string} The build protocol.
+     * @throws {TypeError} When the build has no usable protocol.
      */
     static registerBuild(source)
     {

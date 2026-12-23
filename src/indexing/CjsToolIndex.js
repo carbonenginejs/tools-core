@@ -780,8 +780,7 @@ export class CjsToolIndex
     }
 
     /**
-     * Coordinates exact-build index normalize source options behavior against
-     * current immutable source evidence.
+     * Completes a caller's build selection from the target's index profile.
      *
      * The target selects the profile; a given game or provider must match it.
      * The client defaults to the public target's.

@@ -249,8 +249,7 @@ export class CjsToolIndexGraph
     }
 
     /**
-     * Coordinates exact-build index find resource matches behavior against
-     * current immutable source evidence.
+     * Resolves every logical path a predicate accepts.
      *
      * Collects every matching record by logical path across the searched
      * indexes, then keeps one resolution per path: the last declaring index
@@ -299,8 +298,8 @@ export class CjsToolIndexGraph
     }
 
     /**
-     * Coordinates exact-build index find exact resource matches behavior against
-     * current immutable source evidence.
+     * Resolves one exact logical path: of the searched indexes that declare
+     * it, the winning declaration owns it.
      *
      * @param {string} logicalPath Normalized `res:` logical path.
      * @param {string|null} [indexName] Resource index to search; `all`, null
@@ -337,8 +336,7 @@ export class CjsToolIndexGraph
     }
 
     /**
-     * Coordinates exact-build index create resolution behavior against current
-     * immutable source evidence.
+     * Builds the resolution for one winning record and the groups that declare it.
      *
      * The payload URL joins the profile's app or resource base URL with the
      * record's location.

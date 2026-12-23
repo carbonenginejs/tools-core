@@ -343,11 +343,10 @@ export class CjsToolIndexSource
     }
 
     /**
-     * Coordinates exact-build index owns resolution behavior against current
-     * immutable source evidence.
+     * Whether a resolution is one this source would give.
      *
      * Re-resolves the path in this source and compares record, URL, root,
-     * target, build and client.
+     * target, build reference, build and client.
      *
      * @param {CjsToolIndexResolution} resolution Resolution to check.
      * @returns {boolean} True when this source resolves the path to the same

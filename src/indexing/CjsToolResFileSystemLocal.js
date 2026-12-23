@@ -73,6 +73,7 @@ export class CjsToolResFileSystemLocal extends BlueResFileSystemLocal
      * @adapted from the build's index, not search-path folders
      * @param {string} dir Directory path read under this instance's protocol.
      * @param {Set<string>} results Entry names, added to.
+     * @returns {void} The index's answer, which is nothing: the entries are added to `results`.
      */
     GetDirectoryContents(dir, results) { return this._index.GetDirectoryContents(this.ToResPath(dir), results); }
 

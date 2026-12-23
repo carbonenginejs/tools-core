@@ -446,8 +446,7 @@ export class CjsToolIndexOverlaySource
     }
 
     /**
-     * Coordinates exact-build index match overlays behavior against current
-     * immutable source evidence.
+     * Matches a path pattern across the overlays of one mode, in overlay order.
      *
      * @param {string} pattern Path pattern.
      * @param {string} mode `override` or `fallback`.

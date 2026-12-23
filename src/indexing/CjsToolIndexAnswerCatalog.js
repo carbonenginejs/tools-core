@@ -196,7 +196,6 @@ export class CjsToolIndexAnswerCatalog
         return this.#Select(path => /_cube(?:_blur|_refl)?[.](?:dds|png)$/u.test(path));
     }
 
-    /** Lists inserted resource profiles proven to exist for one SOF hull. */
     /**
      * Lists the resource path inserts a hull's textures can take.
      *
