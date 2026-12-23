@@ -902,18 +902,15 @@ function NumberOrNull(value)
 }
 
 /**
- * The ORDER BY for one sort name.
+ * The ORDER BY for one sort, in one direction.
  *
  * A fixed map rather than interpolated caller text: this is the one place in
  * the query where a string reaches SQL unparameterised, so it may only ever be
- * one of these.
+ * one of these. An unknown key sorts as `recent`.
  *
  * `price` sorts numerically inside whichever currency the caller filtered to.
  * The value is stored as text because ISK is a decimal quantity, so the cast is
  * here rather than in the column.
- */
-/**
- * The ORDER BY for one sort, in one direction.
  *
  * Every key can be read either way. It used to be one key only - `price` had a
  * `price-desc` twin and nothing else had anything - which made a direction
@@ -934,8 +931,10 @@ function NumberOrNull(value)
  * same way would leave equal-priced listings in one order in both directions,
  * so a reversed page would not quite be the reverse of the page.
  *
- * @param {String} sort
- * @param {String} [direction] - "asc" or "desc"; the key's own order otherwise
+ * @param {string} sort The sort key: `random`, `price`, `price-desc`, `tier`, `name` or `recent`.
+ * @param {string} [direction] - "asc" or "desc"; the key's own order otherwise
+ * @returns {string} The terms that follow `ORDER BY`; for `random`, the seeded shuffle, which reads the
+ *   `:seed` parameter.
  */
 function SortOrder(sort, direction)
 {

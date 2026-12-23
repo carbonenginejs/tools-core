@@ -86,6 +86,13 @@
  * @property {{after: (string|null), before: (string|null)}} cursor The page's cursors.
  */
 
+/**
+ * The ESI client designs and listings are read through: `CjsToolEsiClient`, or anything with the same `Get`.
+ *
+ * @typedef {object} CjsToolSkinrEsiClient
+ * @property {function(string): Promise<JsonValue>} Get GETs one ESI path and resolves to the decoded body.
+ */
+
 /** Every `oneOf` is normalized to a `kind` tag rather than a bag of optionals. */
 export const SKINR_SLOT_KINDS = Object.freeze({
     NANOCOATING: "nanocoating",
@@ -106,8 +113,11 @@ export class CjsToolSkinrDesigns
 {
 
     /**
-     * @param {Object} options
-     * @param {Object} options.esi - CjsToolEsiClient, or anything with `Get(path)`
+     * Keeps the ESI client every read goes through on `esi`.
+     *
+     * @param {object} options
+     * @param {CjsToolSkinrEsiClient} options.esi - CjsToolEsiClient, or anything with `Get(path)`
+     * @throws {TypeError} When `esi` has no `Get` method.
      */
     constructor({ esi } = {})
     {
@@ -277,8 +287,8 @@ export class CjsToolSkinrDesigns
      * and a reader that throws on an unseen value fails the whole harvest for
      * one unrecognized design.
      *
-     * @param {Object} payload
-     * @returns {Object}
+     * @param {Object<string, JsonValue>} payload The design as ESI sent it.
+     * @returns {CjsToolSkinrDesign} The normalized design.
      */
     static readSkinr(payload)
     {
@@ -299,8 +309,10 @@ export class CjsToolSkinrDesigns
 
     /**
      * Normalizes one layout slot into a tagged union.
-     * @param {Object} slot
-     * @returns {Object}
+     *
+     * @param {Object<string, JsonValue>} slot One `layout.slots` entry as ESI sent it.
+     * @returns {CjsToolSkinrSlot} The slot as a nanocoating, a pattern, or, when neither shape matched, with
+     *   `kind` null and the configuration kept as `unread`.
      */
     static readSlot(slot)
     {
@@ -343,8 +355,9 @@ export class CjsToolSkinrDesigns
 
     /**
      * Normalizes a page of listings and its cursor.
-     * @param {Object} payload
-     * @returns {{ listings: Array<Object>, cursor: { after: ?String, before: ?String } }}
+     *
+     * @param {Object<string, JsonValue>} payload The page as ESI sent it.
+     * @returns {CjsToolSkinrListingPage} The normalized listings, and the page's cursors, null where absent.
      */
     static readListingPage(payload)
     {
@@ -366,8 +379,8 @@ export class CjsToolSkinrDesigns
      * away the exact value in favour of a Date whose serialization differs, and
      * a stored observation should be what was observed.
      *
-     * @param {Object} listing
-     * @returns {Object}
+     * @param {Object<string, JsonValue>} listing One listing as ESI sent it.
+     * @returns {CjsToolSkinrListing} The normalized listing.
      */
     static readListing(listing)
     {
@@ -394,8 +407,10 @@ export class CjsToolSkinrDesigns
      * belongs at the point of use rather than here, where it would quietly
      * change what was observed.
      *
-     * @param {Object} price
-     * @returns {?Object}
+     * @param {Object<string, JsonValue>|null|undefined} price A listing's `price` as ESI sent it; absent on a
+     *   listing that carries none.
+     * @returns {CjsToolSkinrPrice|null} The price as ISK or PLEX, or with `kind` null and the price kept as
+     *   `unread` when neither shape matched; null when there is no price.
      */
     static readPrice(price)
     {
