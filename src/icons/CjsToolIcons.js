@@ -1,3 +1,15 @@
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * One composed icon record.
+ *
+ * @typedef {object} CjsToolIconRecord
+ * @property {number} iconID Icon identifier.
+ * @property {string} resPath Normalized `res:/` path; a path with no extension denotes a PNG.
+ * @property {JsonValue} [description] The row's description as published, when it has one.
+ */
+
 /**
  * Composes SDE icon records into loadable resource addresses.
  *
@@ -17,8 +29,8 @@ export class CjsToolIcons
      * Creates an icon catalog over one exact-build SDE source. Nothing is read
      * until the catalog is first used.
      *
-     * @param {object} source Exact-build SDE source with `LoadTables(names)` and its `target`, `game`, `provider`
-     * and `build`, such as `CjsToolSdeSource`.
+     * @param {CjsToolSdeSource} source Exact-build SDE source with `LoadTables(names)` and its `target`, `game`,
+     * `provider` and `build`, such as `CjsToolSdeSource`.
      * @throws {TypeError} When the source has no `LoadTables`.
      */
     constructor(source)
@@ -50,7 +62,7 @@ export class CjsToolIcons
     /**
      * Returns every icon record keyed by icon identifier.
      *
-     * @returns {Promise<Readonly<Object<string, Readonly<{iconID: number, resPath: string, description?: *}>>>>}
+     * @returns {Promise<Readonly<Object<string, Readonly<CjsToolIconRecord>>>>}
      * The frozen catalog.
      * @throws {TypeError} When an icon identifier or resource path in the table is malformed.
      */
@@ -63,7 +75,7 @@ export class CjsToolIcons
      * Returns one icon record, or null when the identifier is unknown.
      *
      * @param {number|string} iconID Non-negative icon identifier.
-     * @returns {Promise<?Readonly<{iconID: number, resPath: string, description?: *}>>} The icon record, or null.
+     * @returns {Promise<?Readonly<CjsToolIconRecord>>} The icon record, or null.
      * @throws {TypeError} When the identifier is not a non-negative safe integer.
      */
     async Get(iconID)
@@ -77,7 +89,8 @@ export class CjsToolIcons
      * Loads and composes the immutable catalog once for this exact source. A
      * failed load is forgotten so the next call retries.
      *
-     * @returns {Promise<Readonly<Object<string, Readonly<object>>>>} The frozen catalog keyed by icon identifier.
+     * @returns {Promise<Readonly<Object<string, Readonly<CjsToolIconRecord>>>>} The frozen catalog keyed by icon
+     * identifier.
      */
     async #Load()
     {
@@ -97,7 +110,8 @@ export class CjsToolIcons
      * Projects raw SDE icon rows into public resource records: the identifier,
      * the normalized `res:/` path, and the description when the row has one.
      *
-     * @returns {Promise<Readonly<Object<string, Readonly<object>>>>} The frozen catalog keyed by icon identifier.
+     * @returns {Promise<Readonly<Object<string, Readonly<CjsToolIconRecord>>>>} The frozen catalog keyed by icon
+     * identifier.
      * @throws {TypeError} When an icon identifier or resource path is malformed.
      */
     async #Build()
