@@ -81,6 +81,12 @@ export class CjsToolTypes
     /**
      * Initializes lazy type extras and corporation joins over one exact-build
      * source.
+     *
+     * @param {object} source Exact-build SDE source with `Table(name)`, `LoadTables(names)`, an optional
+     * `DatabaseFile()`, and its `target`, `game`, `provider` and `build`.
+     * @param {object} [options={}] Composition options.
+     * @param {?object} [options.localisation=null] English-name service for the source, such as
+     * `CjsToolLocalisation`.
      */
     constructor(source, options = {})
     {
@@ -90,7 +96,11 @@ export class CjsToolTypes
         this._corporationsLoaded = false;
     }
 
-    /** What this answer is built from, for a caller checking provenance. */
+    /**
+     * What this answer is built from, for a caller checking provenance.
+     *
+     * @returns {Readonly<{target: string, game: string, provider: string, build: string}>} The source's identity.
+     */
     Identity()
     {
         return Object.freeze({
@@ -257,6 +267,11 @@ export class CjsToolTypes
     /**
      * One bonus list, with its unit resolved and its order made explicit:
      * ascending by the source's `importance`, which is not its array order.
+     *
+     * @param {?object[]} records Source bonus records; absent gives an empty list.
+     * @param {?string} language Language to prefer for resolved text.
+     * @returns {Promise<object[]>} Each bonus with its resolved `text`, and its `bonus`, `importance`, `unitID` and
+     * `unit` where the source has them; records with no text are skipped.
      */
     async #Bonuses(records, language)
     {
@@ -395,7 +410,15 @@ export class CjsToolTypes
         return answer;
     }
 
-    /** Rows matching one field, or an empty list when the query cannot run. */
+    /**
+     * Rows matching one field, or an empty list when the query cannot run. At
+     * most 200 rows are returned.
+     *
+     * @param {string} table Source table name.
+     * @param {string} field Field to match.
+     * @param {number|string} value Value to match, compared as a string.
+     * @returns {Promise<object[]>} The matching rows.
+     */
     async #Find(table, field, value)
     {
         try
@@ -422,6 +445,12 @@ export class CjsToolTypes
      * for this type, an empty list means the reading says it has none, and a
      * value is that reading's answer. Only a few hundred of some fifty thousand
      * types carry these, so absent is the ordinary case rather than the edge.
+     *
+     * @param {object} answer Answer being composed; fields are added to it.
+     * @param {object} row The type's source row.
+     * @param {string} key Type identifier, as a string.
+     * @param {?string} language Language to prefer for resolved text.
+     * @returns {Promise<void>} Resolves once the fields are added.
      */
     async #Compose(answer, row, key, language)
     {
@@ -461,6 +490,9 @@ export class CjsToolTypes
      * SDE names a `.red` container that is not served, so emitting its
      * string verbatim hands a consumer an address that 404s and makes a naming
      * convention look like a missing asset.
+     *
+     * @param {object} answer Answer being composed; `graphics` is added when the type's graphic has paths.
+     * @returns {Promise<void>} Resolves once the paths are added.
      */
     async #ComposeGraphics(answer)
     {
@@ -498,6 +530,10 @@ export class CjsToolTypes
      * Anything unreadable is omitted rather than defaulted, and a failed lookup
      * never fails the type: an answer with identifiers alone is strictly better
      * than no answer over a missing label.
+     *
+     * @param {object} answer Answer being composed; the names and the category are added to it.
+     * @param {?string} language Language to prefer for resolved text.
+     * @returns {Promise<void>} Resolves once the names are added.
      */
     async #ComposeTaxonomy(answer, language)
     {
@@ -526,7 +562,13 @@ export class CjsToolTypes
         }
     }
 
-    /** One source row, or null when the table or the record is absent. */
+    /**
+     * One source row, or null when the table or the record is absent.
+     *
+     * @param {string} table Source table name.
+     * @param {number|string} id Record identifier.
+     * @returns {Promise<?object>} The record's payload, or null.
+     */
     async #Record(table, id)
     {
         try
@@ -539,7 +581,14 @@ export class CjsToolTypes
         }
     }
 
-    /** Resolves manufacturer names from this build's own corporation table. */
+    /**
+     * Resolves manufacturer names from this build's own corporation table.
+     *
+     * @param {number[]} identifiers Manufacturer corporation identifiers.
+     * @param {?string} language Language to prefer for resolved text.
+     * @returns {Promise<?Object<string, {text: string, language: ?string}>>} Names keyed by identifier, or null when
+     * the table is absent or no name resolves.
+     */
     async #ManufacturerNames(identifiers, language)
     {
         const corporations = await this.#Corporations();
@@ -565,6 +614,8 @@ export class CjsToolTypes
      * itself has no sidecar, and one that has neither simply answers without
      * them. Where the file comes from is not this package's concern - it
      * consumes a documented name beside the database and asks nothing else.
+     *
+     * @returns {Promise<?object>} The `typeExtras` derivation, read once, or null when there is none.
      */
     async #Extras()
     {
@@ -578,7 +629,11 @@ export class CjsToolTypes
         return this.#extras;
     }
 
-    /** This build's corporation names, loaded once, or null when absent. */
+    /**
+     * This build's corporation names, loaded once, or null when absent.
+     *
+     * @returns {Promise<?object>} The `npcCorporations` table keyed by corporation identifier, or null.
+     */
     async #Corporations()
     {
         if (this._corporationsLoaded) return this.#corporations;
