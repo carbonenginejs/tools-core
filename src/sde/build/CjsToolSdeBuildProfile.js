@@ -6,6 +6,7 @@ import {
 import { ProjectRecords } from "./projectRecords.js";
 
 /** @typedef {import("@carbonenginejs/runtime/resource/formats/fsd/64").CjsFsd64SchemaReader} CjsFsd64SchemaReader */
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
 
 /**
  * Immutable policy for assembling one target's exact-build SDE.
@@ -113,10 +114,10 @@ export class CjsToolSdeBuildProfile
      * returned unchanged.
      *
      * @param {string} table The table name.
-     * @param {object} records Decoded records keyed by ID.
+     * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by ID.
      * @param {object} [context={}] Projection context, such as `localization`
      *   and `language`.
-     * @returns {object} The projected records.
+     * @returns {Object<string, Object<string, JsonValue>>} The projected records.
      * @throws {TypeError} When the name is invalid.
      */
     Project(table, records, context = {})

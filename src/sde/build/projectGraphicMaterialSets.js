@@ -10,6 +10,8 @@
  * own export publishes it with zero rows.
  */
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /** Colour channels, in the order the container stores them. */
 const CHANNELS = Object.freeze([ "r", "g", "b", "a" ]);
 
@@ -60,8 +62,8 @@ function ProjectColor(color)
 /**
  * Projects decoded material-set records into export rows.
  *
- * @param {object} records Decoded records keyed by material-set identifier.
- * @returns {object} Export-shaped rows keyed by material-set identifier.
+ * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by material-set identifier.
+ * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by material-set identifier.
  */
 export function ProjectGraphicMaterialSets(records)
 {

@@ -9,6 +9,8 @@
  * SQLite driver.
  */
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /** Language the export keys English under. Not `en-us`, which is the file name. */
 export const CJS_DEFAULT_LANGUAGE = "en";
 
@@ -146,12 +148,12 @@ function SortRowKeys(row)
  * `quoteID` and `quoteAuthorID` to label text, and orders each row's keys the
  * way the export does.
  *
- * @param {object} records Decoded records keyed by type identifier.
+ * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by type identifier.
  * @param {{Get: function((number|string)): (string|null)}} localization
  *   Localisation table exposing `Get(labelId)`.
  * @param {object} [options={}] Projection options.
  * @param {string} [options.language="en"] Language key, defaulting to English.
- * @returns {Object<string, object>} Export-shaped rows keyed by type identifier.
+ * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by type identifier.
  * @throws {TypeError} When the records are not an object or the localisation
  *   table has no `Get`.
  */

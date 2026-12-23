@@ -15,11 +15,13 @@
  * with no `roleGroupIDs` field rather than with an empty list.
  */
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /**
- * @param {object} roles Projected `corporationRoles` rows, keyed by role.
- * @param {object} roleGroups Decoded `corporationRoleGroups` records, keyed by
+ * @param {Object<string, Object<string, JsonValue>>} roles Projected `corporationRoles` rows, keyed by role.
+ * @param {Object<string, Object<string, JsonValue>>} roleGroups Decoded `corporationRoleGroups` records, keyed by
  *   group, each carrying `roleMask`.
- * @returns {object} The same rows, with `roleGroupIDs` added where non-empty.
+ * @returns {Object<string, Object<string, JsonValue>>} The same rows, with `roleGroupIDs` added where non-empty.
  */
 export function DeriveRoleGroupIDs(roles, roleGroups)
 {

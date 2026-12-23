@@ -38,8 +38,8 @@ function IsAbsent(value)
 /**
  * Projects decoded graphic records into export rows.
  *
- * @param {object} records Decoded records keyed by graphic identifier.
- * @returns {object} Export-shaped rows keyed by graphic identifier.
+ * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by graphic identifier.
+ * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by graphic identifier.
  */
 export function ProjectGraphics(records)
 {

@@ -24,15 +24,33 @@
  *   structure while offering a join that groups wrongly.
  */
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /**
- * @param {object} types Decoded `types.fsdbinary` records, keyed by type.
+ * The fields one type carries that the published export omits.
+ *
+ * @typedef {object} CjsToolTypeExtrasEntry
+ * @property {Array<number>} [manufacturers] The NPC corporations that manufacture the type.
+ * @property {Object<string, string>} [quote] The show-info quote, keyed by language.
+ * @property {Object<string, string>} [quoteAuthor] The quote's attribution, keyed by language.
+ */
+
+/**
+ * The `typeExtras` derivation: the extras of every type that carries any.
+ *
+ * @typedef {object} CjsToolTypeExtras
+ * @property {Object<string, CjsToolTypeExtrasEntry>} types The extras, keyed by type ID.
+ */
+
+/**
+ * @param {Object<string, Object<string, JsonValue>>} types Decoded `types.fsdbinary` records, keyed by type.
  * @param {object} localization Anything exposing `Get(labelId)`; a
  *   `CjsFsdLocalization` is the usual one.
  * @param {object} [options] Build options.
  * @param {string} [options.language] Language key for resolved text, `en` by
  *   default. It names the key in the published object, not the table that was
  *   loaded - the caller chose that when it read the bytes.
- * @returns {object} `{ types }`, holding only the types that carry something.
+ * @returns {CjsToolTypeExtras} `{ types }`, holding only the types that carry something.
  */
 export function BuildTypeExtras(types, localization, options = {})
 {

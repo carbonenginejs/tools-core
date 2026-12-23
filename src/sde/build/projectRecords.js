@@ -111,8 +111,8 @@ function SortKeys(value)
  * Orders one row's fields the way the export publishes them: `_key` first, then
  * alphabetically.
  *
- * @param {object} row Projected row.
- * @returns {object} The same fields, ordered.
+ * @param {Object<string, JsonValue>} row Projected row.
+ * @returns {Object<string, JsonValue>} The same fields, ordered.
  */
 function SortRowKeys(row)
 {
@@ -143,13 +143,13 @@ function SortRowKeys(row)
  * operators the top level uses. `shipTreeGroups.preReqSkills` is two maps deep
  * and `typeBonus.types` is a map whose values are label-bearing lists.
  *
- * @param {object} entry Decoded entry.
+ * @param {Object<string, JsonValue>} entry Decoded entry.
  * @param {object} entrySpec Spec supplying `fields` and the per-field rules.
- * @param {object} [into] Object to project into, so a flattened map entry can
+ * @param {Object<string, JsonValue>} [into] Object to project into, so a flattened map entry can
  *   keep its `_key` first.
  * @param {object} [context] `{ localization, language }`, needed only by an
  *   entry that resolves labels.
- * @returns {object} Projected entry.
+ * @returns {Object<string, JsonValue>} Projected entry.
  */
 function ProjectEntry(entry, entrySpec, into = {}, context = {})
 {
@@ -243,9 +243,9 @@ function ProjectList(entries, listSpec, context = {})
  *   how `npcCorporations.divisions`, `contrabandTypes.factions`,
  *   `epicArcs.missions` and `dynamicItemAttributes.attributeIDs` are published.
  *
- * @param {object} value Decoded map.
+ * @param {Object<string, JsonValue>} value Decoded map.
  * @param {object|string} mapSpec Published field name, or a spec.
- * @returns {Array<object>} Entries, ordered by key.
+ * @returns {Array<Object<string, JsonValue>>} Entries, ordered by key.
  */
 function ProjectMap(value, mapSpec, context = {})
 {
@@ -382,13 +382,13 @@ function RewriteKeys(value, spec)
 /**
  * Projects decoded records into export rows.
  *
- * @param {object} records Decoded records keyed by record identity.
+ * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by record identity.
  * @param {object} spec Table projection spec.
  * @param {object} [options] Projection options.
  * @param {object} [options.localization] Localisation table, required by any
  *   spec that declares labels.
  * @param {string} [options.language] Language key, defaulting to English.
- * @returns {object} Export-shaped rows keyed by record identity.
+ * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by record identity.
  */
 export function ProjectRecords(records, spec, options = {})
 {

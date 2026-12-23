@@ -13,6 +13,22 @@
   */
 import { NormalizeLabelText } from "./projectTypes.js";
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
+/**
+ * The celestial tables `ProjectUniverse` produces, each keyed by ID.
+ *
+ * @typedef {object} CjsToolSdeUniverseTables
+ * @property {Object<string, Object<string, JsonValue>>} mapPlanets The planet rows.
+ * @property {Object<string, Object<string, JsonValue>>} mapMoons The moon rows.
+ * @property {Object<string, Object<string, JsonValue>>} mapAsteroidBelts The asteroid belt rows.
+ * @property {Object<string, Object<string, JsonValue>>} mapStars The star rows.
+ * @property {Object<string, Object<string, JsonValue>>} mapStargates The stargate rows.
+ * @property {Object<string, Object<string, JsonValue>>} mapSecondarySuns The secondary sun rows.
+ * @property {Object<string, Object<string, JsonValue>>} solarSystemColumns The solar-system columns this
+ *   container supplies that the `systems` container does not, keyed by system.
+ */
+
 /**
   * Every row carries `_key`, the same identifier its table is keyed by.
   *
@@ -155,11 +171,11 @@ function Assign(row, key, value)
 /**
   * Projects one client's solar-system content into the export's celestial tables.
   *
-  * @param {object} systems Decoded `solarsystemcontent` records, keyed by system.
+  * @param {Object<string, Object<string, JsonValue>>} systems Decoded `solarsystemcontent` records, keyed by system.
   * @param {object} [options] Projection options.
   * @param {object} [options.localization] Localisation table exposing `Get`.
   * @param {string} [options.language] Language key.
-  * @returns {object} The six tables, plus the solar-system columns this container
+  * @returns {CjsToolSdeUniverseTables} The six tables, plus the solar-system columns this container
   *   supplies that the `systems` container does not.
   */
 export function ProjectUniverse(systems, options = {})

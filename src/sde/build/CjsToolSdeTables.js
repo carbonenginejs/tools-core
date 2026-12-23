@@ -1,5 +1,7 @@
 import { CjsToolSdeBuildProfile } from "./CjsToolSdeBuildProfile.js";
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /** Assembles decoded and projected SDE tables for one exact target build. */
 export class CjsToolSdeTables
 {
@@ -44,7 +46,7 @@ export class CjsToolSdeTables
      * A table added again replaces the earlier one.
      *
      * @param {string} table A table the profile supplies.
-     * @param {object|Map<string, object>} records Decoded records keyed by ID.
+     * @param {Object<string, Object<string, JsonValue>>|Map<string, Object<string, JsonValue>>} records Decoded records keyed by ID.
      * @returns {CjsToolSdeTables} This instance, for chaining.
      * @throws {TypeError} When the profile does not supply the table (code
      *   `CJS_TOOL_SDE_TABLE_UNKNOWN`) or the records are not an object (code
@@ -81,7 +83,7 @@ export class CjsToolSdeTables
      * Returns one decoded source table by its canonical name.
      *
      * @param {string} table The table name.
-     * @returns {object|null} The decoded records, or null when not added.
+     * @returns {Object<string, Object<string, JsonValue>>|null} The decoded records, or null when not added.
      */
     GetTable(table)
     {
