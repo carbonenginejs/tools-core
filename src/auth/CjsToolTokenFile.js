@@ -3,6 +3,32 @@ import path from "node:path";
 
 const SCHEMA = "carbon.tools-core.token";
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * A stored token record: the record `Write` was given, stamped with the store's schema. The members this
+ * package reads are named; a record may hold others.
+ *
+ * @typedef {object} CjsToolTokenRecord
+ * @property {string} schema Always `carbon.tools-core.token`.
+ * @property {string} [refreshToken] The refresh token; every record `Write` stores has one.
+ * @property {string} [accessToken] The last access token.
+ * @property {number} [expiresAt] When the access token expires, in epoch milliseconds.
+ * @property {number} [characterId] The signed-in character, read from the login's access token.
+ * @property {?string} [characterName] The character's name, or null when the token carries none.
+ * @property {Array<string>} [scopes] The scopes the login granted.
+ */
+
+/**
+ * The custody pair `CreateAccessors` hands to an OAuth client.
+ *
+ * @typedef {object} CjsToolTokenAccessors
+ * @property {function(): Promise<(string|null)>} getRefreshToken Resolves to the stored refresh token, or null
+ *   when none is stored.
+ * @property {function(string, Object<string, JsonValue>=): Promise<void>} setRefreshToken Replaces the stored
+ *   record with the refresh token and the other fields given beside it.
+ */
+
 /**
  * File custody for one OAuth refresh token.
  *
@@ -66,7 +92,9 @@ export class CjsToolTokenFile
      * silently treating a corrupt store as "no token" would send the user
      * through a fresh login every run with no clue why.
      *
-     * @returns {Promise<Object|null>}
+     * @returns {Promise<CjsToolTokenRecord|null>} The stored record, or null when there is no file.
+     * @throws {Error} When the file cannot be read for any reason but its absence.
+     * @throws {Error} When the content is not JSON or not a token document; the file is left in place.
      */
     async Read()
     {
@@ -187,7 +215,9 @@ export class CjsToolTokenFile
     /**
      * The injected-custody pair the OAuth clients in this package expect, so a
      * caller can hand over custody without exposing the store itself.
-     * @returns {{getRefreshToken: Function, setRefreshToken: Function}}
+     *
+     * @returns {CjsToolTokenAccessors} Functions that read and replace the stored refresh token through this
+     *   store.
      */
     CreateAccessors()
     {
