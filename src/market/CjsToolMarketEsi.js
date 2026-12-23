@@ -56,6 +56,23 @@
 /** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 /**
+ * The parts of a `CjsToolPublicEsi.Read` answer the market reads.
+ *
+ * @typedef {object} CjsToolMarketEsiAnswer
+ * @property {JsonValue} body The decoded response body.
+ * @property {Headers} headers The response headers, read for `expires` and `x-pages`.
+ */
+
+/**
+ * The ESI client the market reads through: `CjsToolPublicEsi`, or anything with the same `Read`.
+ *
+ * @typedef {object} CjsToolMarketEsiClient
+ * @property {function(string): Promise<CjsToolMarketEsiAnswer>} Read Reads one ESI path, with its headers.
+ * @property {function(string, JsonValue): Promise<JsonValue>} [Post] POSTs a JSON body to one ESI path and
+ *   resolves to the decoded answer; when present it names the stations and systems of a book.
+ */
+
+/**
  * One order of a regional book, read from an ESI order row.
  *
  * @typedef {object} CjsToolMarketOrder
@@ -116,9 +133,12 @@ export class CjsToolMarketEsi
     #names = null;
 
     /**
-     * @param {Object} options
-     * @param {Object} options.esi - anything with `Read(path)`; see CjsToolPublicEsi
-     * @param {Function} [options.now] - clock, for tests
+     * Starts with no answer held and no name known; the first read fetches them.
+     *
+     * @param {object} options
+     * @param {CjsToolMarketEsiClient} options.esi - anything with `Read(path)`; see CjsToolPublicEsi
+     * @param {function(): number} [options.now] - clock, for tests
+     * @throws {TypeError} When `esi` has no `Read` method.
      */
     constructor({ esi, now = () => Date.now() } = {})
     {

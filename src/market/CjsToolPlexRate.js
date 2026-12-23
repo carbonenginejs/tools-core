@@ -64,6 +64,16 @@ const DEFAULT_TTL_MS = 60 * 60 * 1000;
  */
 
 /**
+ * One price read from ESI, before it is stamped as a reading.
+ *
+ * @typedef {object} CjsToolPlexRatePrice
+ * @property {number} isk The ISK one PLEX converts to.
+ * @property {boolean} estimate Whether the figure is the published average rather than a posted order.
+ * @property {number} [orders] The buy orders read, for a price from the order book.
+ * @property {string} source Where the figure came from.
+ */
+
+/**
  * Maintains a non-blocking observed PLEX-to-ISK reference from the global order
  * book.
  */
@@ -110,7 +120,7 @@ export class CjsToolPlexRate
      * Concurrent callers share one in-flight refresh. Two pages opening at once
      * is the ordinary case and it should cost one request, not two.
      *
-     * @returns {Promise<Object|null>} the rate, or null when never read
+     * @returns {Promise<CjsToolPlexRateReading|null>} the rate, or null when never read
      */
     async Read()
     {
@@ -178,7 +188,8 @@ export class CjsToolPlexRate
      * orders at 4,838,000 and a published average of 4,508,205, so the choice
      * moves the figure by about 2%.
      *
-     * @returns {Promise<Object|null>}
+     * @returns {Promise<CjsToolPlexRatePrice|null>} the highest buy price with the count of buy orders read,
+     *     or null when the book cannot be read or holds no usable price
      */
     async #HighestBuy()
     {
@@ -214,7 +225,8 @@ export class CjsToolPlexRate
      * cannot be read, so a rate exists at all rather than the hub losing both
      * its ISK and PLEX figures.
      *
-     * @returns {Promise<Object|null>}
+     * @returns {Promise<CjsToolPlexRatePrice|null>} the published average, marked as an estimate, or null when
+     *     it cannot be read or is not a positive number
      */
     async #AveragePrice()
     {
