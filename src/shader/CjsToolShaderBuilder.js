@@ -15,6 +15,44 @@ import * as utils from "../utils.js";
 /** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
 /** @typedef {import("../indexing/CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
 
+/**
+ * What `Build` reads from its options: selection, output and publication policy. Every member is optional.
+ *
+ * @typedef {object} CjsToolShaderBuildOptions
+ * @property {string} [shaderTarget] Shader target identifier, looked up in the shader target registry.
+ * @property {string|number} [build="latest"] Exact build, or `latest`; an injected source answers `latest`
+ *   with its own build.
+ * @property {CjsToolIndexSource|CjsToolIndexOverlaySource|null} [source=null] Indexed source to build from;
+ *   opened through the index when null.
+ * @property {?function(object): (void|Promise<void>)} [onProgress=null] Receives each progress event, frozen,
+ *   named by its `event` field.
+ * @property {string} [qualificationLevel] `package`, `structural` or `native-hlslcc`; the target's own
+ *   level when absent, and never weaker than it.
+ * @property {boolean} [dryRun=false] Stop after the catalog and answer it with a `catalog` report.
+ * @property {boolean} [catalogOnly=false] The same as `dryRun`.
+ * @property {Array<object>} [resolutions] Index resolutions to build, used as given.
+ * @property {Array<string>} [sourcePaths] Source paths to resolve; every path the target supports when
+ *   absent and `resolutions` is not given.
+ * @property {Array<string>} [qualityTiers] Quality tiers to keep, such as `hi` or `sm_hi`; all when absent.
+ * @property {string} [outputDirectory] Root the output directory is published under; `artifacts/shaders`
+ *   under the working directory when absent.
+ * @property {CjsToolIndexOverlayStore|null} [overlays] Overlay store, in place of the one the builder was
+ *   given.
+ * @property {boolean} [rebuild=false] Translate every shader again rather than reuse stored translations.
+ * @property {number} [concurrency=4] Shaders translated at once, an integer from 1 to 64.
+ * @property {string|number|Date|null} [generatedAt=null] Generation time written into the report.
+ * @property {boolean} [diagnostic=false] Allow failures, and publish a build that did not qualify instead of
+ *   throwing; such a build is not installed.
+ * @property {boolean} [overwrite=false] Replace an existing output directory that is not reused.
+ * @property {boolean} [force=false] The same as `overwrite`.
+ * @property {boolean} [reuseExisting=true] Keep an existing output directory whose report hash matches.
+ * @property {object} [conversionPolicy] Conversion settings laid over the target's selection policy.
+ * @property {function(Buffer, object): (object|Promise<object>)} [qualifyEffect] Native qualifier, in place of
+ *   the format adapter's `qualifyEffect`; called with the adapter as `this`.
+ * @property {boolean} [installOverlay=true] False publishes the output without installing an overlay.
+ * @property {boolean} [replaceOverlay=false] Replace the installed overlay rather than revise it.
+ */
+
 const BuilderVersion = "0.1.0";
 
 /**
@@ -127,8 +165,16 @@ export class CjsToolShaderBuilder
     /**
      * Builds an exact source corpus, stages it, and optionally installs it.
      *
-     * @param {object} options Build, selection, output, and publication policy.
+     * @param {CjsToolShaderBuildOptions} [options={}] Build, selection, output, and publication policy.
      * @returns {Promise<object>} Immutable build result and deterministic report.
+     * @throws {TypeError} When `onProgress` is neither a function nor null, `concurrency` is not an integer from
+     *   1 to 64, `qualityTiers` is not a non-empty array, the build is not exact, no index source is
+     *   configured, or the format adapter lacks `buildEffect` or `inspect`.
+     * @throws {Error} When the shader target is not registered (`statusCode` 404), the qualification level is
+     *   unknown or weaker than the target's, the target's output profile is not this builder's, the source's
+     *   identity or the catalog's build does not match, no source resource is selected, the build did not
+     *   qualify and `diagnostic` is not true (the error carries `report`), or the output directory exists and
+     *   is neither reused nor overwritten.
      */
     async Build(options = {})
     {
