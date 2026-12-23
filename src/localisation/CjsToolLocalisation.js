@@ -41,6 +41,7 @@
  */
 
 /** @typedef {import("../sde/CjsToolSdeDatabase.js").CjsToolSdeTable} CjsToolSdeTable */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 /**
  * The SDE source an English-name service reads: a `CjsToolSdeSource`, or any
@@ -142,7 +143,7 @@ export class CjsToolLocalisation
      * English name exists anywhere, which is a real answer and not an error.
      *
      * @param {number|string} typeID Type ID.
-     * @param {?object} [record=null] The type's row from the served source; read from it when null.
+     * @param {?Object<string, JsonValue>} [record=null] The type's row from the served source; read from it when null.
      * @param {object} [options={}] Answer options.
      * @param {boolean} [options.allowGuess=true] Fall back to a machine-composed name.
      * @returns {Promise<?{text: string, source: string, evidence: ?string, referenceBuild?: string,
@@ -270,7 +271,7 @@ export class CjsToolLocalisation
      *
      * @param {CjsToolLocalisationSource} source SDE source with `Table(name)`.
      * @param {number} id Type ID.
-     * @returns {Promise<?object>} The type record, or null when the source has none.
+     * @returns {Promise<?Object<string, JsonValue>>} The type record, or null when the source has none.
      */
     async #Row(source, id)
     {
