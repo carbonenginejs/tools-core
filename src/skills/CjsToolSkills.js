@@ -32,6 +32,101 @@ import { Payload } from "../dogma/CjsToolDogma.js";
 import { ResolveName } from "../dogma/CjsToolDogma.js";
 
 /** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../dogma/CjsToolDogma.js").CjsToolResolvedName} CjsToolResolvedName */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * One skill requirement: the skill, and the level it is required at.
+ *
+ * @typedef {object} CjsToolSkillRequirement
+ * @property {number} typeID The skill's type.
+ * @property {CjsToolResolvedName|null} name The skill's name, or null when the type is unknown.
+ * @property {number} level The level required.
+ */
+
+/**
+ * One skill of a requirement closure, at the shallowest depth it is reached.
+ *
+ * @typedef {object} CjsToolSkillClosureEntry
+ * @property {number} typeID The skill's type.
+ * @property {CjsToolResolvedName|null} name The skill's name, or null when the type is unknown.
+ * @property {number} level The highest level any path requires.
+ * @property {number} depth How many requirements away it is; 0 for a direct one.
+ */
+
+/**
+ * The certificates of one mastery level.
+ *
+ * @typedef {object} CjsToolSkillMasteryLevel
+ * @property {number} level The mastery level.
+ * @property {Array<{certificateID: number, name: (CjsToolResolvedName|null)}>} certificates The level's
+ *   certificates.
+ */
+
+/**
+ * What `CjsToolSkills.Requirements` answers for one type.
+ *
+ * @typedef {object} CjsToolSkillRequirements
+ * @property {string} target The source's target.
+ * @property {string} provider The source's provider.
+ * @property {string} build The source's exact build.
+ * @property {number} typeID The type.
+ * @property {CjsToolResolvedName|null} name The type's name, or null.
+ * @property {Array<CjsToolSkillRequirement>} required The direct requirements, in slot order.
+ * @property {Array<CjsToolSkillClosureEntry>} closure Every requirement reachable, shallowest first.
+ * @property {Array<CjsToolSkillMasteryLevel>} masteries The mastery certificates, by level.
+ */
+
+/**
+ * One skill of a training plan.
+ *
+ * @typedef {object} CjsToolSkillPlanEntry
+ * @property {number|null} level The highest level any path requires; null for a requested skill nothing
+ *   else requires.
+ * @property {number} depth How deep it sits; deepest first is trainable order.
+ * @property {boolean} requested Whether it was asked for.
+ * @property {Array<number>} requiredBy The skills that require it, ascending.
+ * @property {CjsToolResolvedName|null} name The skill's name, or null.
+ */
+
+/**
+ * One line of a plan's outline: a skill, indented under the skill that requires it.
+ *
+ * @typedef {object} CjsToolSkillOutlineLine
+ * @property {number} typeID The skill's type.
+ * @property {CjsToolResolvedName|null} name The skill's name, or null.
+ * @property {number|null} level The level required; null for a requested skill.
+ * @property {number} depth The indent.
+ */
+
+/**
+ * What `CjsToolSkills.Plan` answers.
+ *
+ * @typedef {object} CjsToolSkillPlan
+ * @property {string} target The source's target.
+ * @property {string} provider The source's provider.
+ * @property {string} build The source's exact build.
+ * @property {Array<{typeID: number, name: (CjsToolResolvedName|null), level: null}>} requested The
+ *   skills asked for that resolve.
+ * @property {Object<string, CjsToolSkillPlanEntry>} skills Every skill in the plan, keyed by type ID.
+ * @property {Array<CjsToolSkillOutlineLine>} outline One line per requirement edge, depth first.
+ */
+
+/**
+ * What `CjsToolSkills.Skill` answers for one skill.
+ *
+ * @typedef {object} CjsToolSkillAnswer
+ * @property {string} target The source's target.
+ * @property {string} provider The source's provider.
+ * @property {string} build The source's exact build.
+ * @property {number} typeID The skill's type.
+ * @property {CjsToolResolvedName|null} name The skill's name, or null.
+ * @property {number|null} rank The training-time multiplier, or null.
+ * @property {number|null} primaryAttribute The primary training attribute, or null.
+ * @property {number|null} secondaryAttribute The secondary training attribute, or null.
+ * @property {Array<CjsToolSkillRequirement>} required The skill's direct requirements.
+ * @property {Array<CjsToolSkillRequirement>} unlocks The published types it unlocks, and at which level.
+ */
 
 /** Tables this service reads. */
 export const SKILLS_TABLES = Object.freeze([ "types", "typeDogma", "dogmaAttributes", "masteries", "certificates" ]);
@@ -105,7 +200,7 @@ export class CjsToolSkills
      * @param {number|string} typeID The type whose requirements are read.
      * @param {object} [options={}] Answer options.
      * @param {string|null} [options.language=null] Language to prefer for names.
-     * @returns {Promise<object|null>} The identity, the type's ID and name, the
+     * @returns {Promise<CjsToolSkillRequirements|null>} The identity, the type's ID and name, the
      *   `required` direct list, the `closure` ordered shallowest first, and its
      *   `masteries`; null when the type does not exist.
      */
@@ -154,7 +249,7 @@ export class CjsToolSkills
      * @param {Array<number|string|{typeID: number|string}>} targets Wanted skills.
      * @param {object} [options] Answer options.
      * @param {string} [options.language] Language to prefer for names.
-     * @returns {Promise<object|null>} The plan, or null when no target resolves.
+     * @returns {Promise<CjsToolSkillPlan|null>} The plan, or null when no target resolves.
      */
     async Plan(targets, options = {})
     {
@@ -286,12 +381,12 @@ export class CjsToolSkills
      * total need, and rendering it would silently drop the repeats the panel is
      * made of.
      *
-     * @param {Array<{typeID: number, name: object|null, level: number|null}>} nodes
+     * @param {Array<{typeID: number, name: CjsToolResolvedName|null, level: number|null}>} nodes
      *   The skills at this depth.
      * @param {string|null} language Language to prefer for names.
      * @param {number} depth The indent of `nodes`; nothing is expanded at
      *   `MAX_DEPTH` or deeper.
-     * @returns {Promise<Array<{typeID: number, name: object|null, level: number|null, depth: number}>>}
+     * @returns {Promise<Array<CjsToolSkillOutlineLine>>}
      *   One line per edge, each followed by its own prerequisites.
      */
     async #Outline(nodes, language, depth)
@@ -326,7 +421,7 @@ export class CjsToolSkills
      * @param {number|string} typeID The skill's type ID.
      * @param {object} [options={}] Answer options.
      * @param {string|null} [options.language=null] Language to prefer for names.
-     * @returns {Promise<object|null>} The identity, the skill's ID and name, its
+     * @returns {Promise<CjsToolSkillAnswer|null>} The identity, the skill's ID and name, its
      *   `rank`, `primaryAttribute` and `secondaryAttribute`, its `required` skills,
      *   and the published types it `unlocks`; null when the type does not exist.
      */
@@ -378,7 +473,7 @@ export class CjsToolSkills
      *
      * @param {number} typeID The type whose `requiredSkill` pairs are read.
      * @param {string|null} language Language to prefer for names.
-     * @returns {Promise<Array<{typeID: number, name: object|null, level: number}>>}
+     * @returns {Promise<Array<CjsToolSkillRequirement>>}
      *   One entry per filled slot.
      */
     async #Direct(typeID, language)
@@ -420,10 +515,10 @@ export class CjsToolSkills
      * should not contain one, and an unbounded walk on data that did would hang
      * the request rather than answer it.
      *
-     * @param {Array<{typeID: number, name: object|null, level: number}>} direct The
+     * @param {Array<CjsToolSkillRequirement>} direct The
      *   type's direct requirements, at depth 0.
      * @param {string|null} language Language to prefer for names.
-     * @returns {Promise<Array<{typeID: number, name: object|null, level: number, depth: number}>>}
+     * @returns {Promise<Array<CjsToolSkillClosureEntry>>}
      *   One entry per skill, at its shallowest depth.
      */
     async #Closure(direct, language)
@@ -469,7 +564,7 @@ export class CjsToolSkills
      *
      * @param {number} typeID The type whose `masteries` row is read.
      * @param {string|null} language Language to prefer for certificate names.
-     * @returns {Promise<Array<{level: number, certificates: Array<{certificateID: number, name: object|null}>}>>}
+     * @returns {Promise<Array<CjsToolSkillMasteryLevel>>}
      *   The levels in ascending order; empty when the type has no masteries.
      */
     async #Masteries(typeID, language)
@@ -621,7 +716,7 @@ export class CjsToolSkills
      *
      * @param {string} table The SDE table name.
      * @param {number|string} id The record key.
-     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     * @returns {Promise<Object<string, JsonValue>|null>} The row's payload, or null when absent.
      */
     async #Row(table, id)
     {
