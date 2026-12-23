@@ -51,7 +51,8 @@ checked against declared size and MD5 before they are returned or cached.
   kinds, flags, JS keys, order, interfaces and chain), `lint:exposure-chains` (each class's chain),
   `lint:carbon-methods` (Carbon's native methods and their overload variants), `lint:marker-tags`
   (state tags and their reasons), `audit:decorator-target` (Carbon names and donors) and
-  `lint:struct-defaults` (struct field defaults), while no lint compares a field's type with Carbon's;
+  `lint:struct-defaults` (struct field defaults) and `lint:member-types` (each attribute row's type
+  against the one Carbon's type traits give its C++ member);
 - optional loopback HTTP and filesystem-watch services.
 
 Each area is independently importable through a documented package subpath.
