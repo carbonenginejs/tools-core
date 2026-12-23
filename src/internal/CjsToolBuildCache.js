@@ -20,7 +20,27 @@ export class CjsToolBuildCache
     #now = null;
     #closed = false;
 
-    /** Creates one service policy; standalone repositories need not opt in. */
+    /**
+     * Creates one service policy; standalone repositories need not opt in.
+     *
+     * @param {object} [options={}] Expiry and budget settings; every count and
+     *   duration must be a positive safe integer.
+     * @param {number} [options.idleMs=60000] Idle time before a build that is
+     *   not current is retired.
+     * @param {number} [options.currentIdleMs=600000] Idle time before a current
+     *   build is retired.
+     * @param {number} [options.currentBuildsPerTarget=1] Builds per target and
+     *   facet remembered as current.
+     * @param {number} [options.maximumBuilds=2] Resident build units allowed
+     *   before the oldest are retired.
+     * @param {number} [options.maximumEntries=64] Entries allowed across every
+     *   registered map.
+     * @param {number} [options.sweepMs=10000] Expiry timer interval.
+     * @param {function(): number} [options.now=() => performance.now()] Clock,
+     *   in milliseconds.
+     * @throws {TypeError} When a count or duration is not a positive safe
+     *   integer.
+     */
     constructor({ idleMs = 60000, currentIdleMs = 600000, currentBuildsPerTarget = 1,
         maximumBuilds = 2, maximumEntries = 64, sweepMs = 10000,
         now = () => performance.now() } = {})
@@ -42,7 +62,23 @@ export class CjsToolBuildCache
         this.#now = now;
     }
 
-    /** Registers a Map whose normal deletion never disposes a live owner. */
+    /**
+     * Registers a Map whose normal deletion never disposes a live owner.
+     *
+     * The returned map's `get`, `has` and `set` refresh the entry's build as
+     * recently used; `delete` and `clear` drop entries without closing them.
+     * Only retirement by this cache calls `close`.
+     *
+     * @param {string} name Name reported in `GetStats`.
+     * @param {function(string): Array<string>} identity Maps an entry key to its
+     *   `[target, build]` pair.
+     * @param {object} [options={}] Ownership options.
+     * @param {function(*): (void|Promise<void>)|null} [options.close=null]
+     *   Closes an entry's value, after awaiting it, when its build is retired.
+     * @param {boolean} [options.dependent=false] Cleared whenever any closable
+     *   value is retired, because its values may hold closed ones.
+     * @returns {Map<string, *>} The registered map.
+     */
     CreateMap(name, identity, { close = null, dependent = false } = {})
     {
         const map = new Map();
@@ -85,7 +121,20 @@ export class CjsToolBuildCache
         return map;
     }
 
-    /** Associates a resolved fallback with its actual target/build identity. */
+    /**
+     * Associates a resolved fallback with its actual target/build identity.
+     *
+     * With a facet, a current build recorded under the entry's previous or
+     * requested build is renamed to the actual build. Does nothing for a map
+     * this cache did not create or a key it does not hold.
+     *
+     * @param {Map<string, *>} map A map from `CreateMap`.
+     * @param {string} key Entry key.
+     * @param {string} target Actual target id.
+     * @param {string|number} build Actual build.
+     * @param {string|null} [facet=null] `resources` or `sde`, whose current
+     *   builds follow the change.
+     */
     SetIdentity(map, key, target, build, facet = null)
     {
         const descriptor = this.#maps.find(item => item.map === map);
@@ -109,7 +158,16 @@ export class CjsToolBuildCache
         this.#Touch([target, String(build)]);
     }
 
-    /** Remembers resources and SDE independently as one current target pair. */
+    /**
+     * Remembers resources and SDE independently as one current target pair.
+     *
+     * The build moves to the front of the target's current list for the facet,
+     * which keeps at most `currentBuildsPerTarget` builds.
+     *
+     * @param {string} target Target id.
+     * @param {string} facet `resources` or `sde`.
+     * @param {string|number} build Build now current.
+     */
     MarkCurrent(target, facet, build)
     {
         const key = JSON.stringify([target, facet]);
@@ -119,7 +177,18 @@ export class CjsToolBuildCache
             .slice(0, this.currentBuildsPerTarget));
     }
 
-    /** Protects the complete handler, including asynchronous source adoption. */
+    /**
+     * Protects the complete handler, including asynchronous source adoption.
+     *
+     * No retirement runs while an operation is active. When none is active, a
+     * new operation waits for a sweep in progress. Afterwards, a sweep starts
+     * if the budgets are exceeded.
+     *
+     * @template T
+     * @param {function(): (T|Promise<T>)} operation The handler to run.
+     * @returns {Promise<T>} The operation's result.
+     * @throws {Error} When the cache is closed.
+     */
     async Run(operation)
     {
         // A queued sweep must not put unrelated requests behind a slow fetch.
@@ -144,7 +213,12 @@ export class CjsToolBuildCache
         }
     }
 
-    /** Starts the service's single unref'd expiry timer. */
+    /**
+     * Starts the service's single unref'd expiry timer.
+     *
+     * Every `sweepMs` the timer runs `Sweep`; a failure is emitted as a process
+     * warning. Calling it again does nothing.
+     */
     Start()
     {
         if (!this.#timer)
@@ -157,7 +231,14 @@ export class CjsToolBuildCache
         }
     }
 
-    /** Retires idle groups first, then the oldest groups above total budgets. */
+    /**
+     * Retires idle groups first, then the oldest groups above total budgets.
+     *
+     * Waits for active operations to finish first. A sweep already running is
+     * shared rather than started again. Once closed, every group is retired.
+     *
+     * @returns {Promise<void>} Settles when the sweep is done.
+     */
     Sweep()
     {
         if (this.#maintenance) return this.#maintenance;
@@ -200,7 +281,13 @@ export class CjsToolBuildCache
         return this.#maintenance;
     }
 
-    /** Stops the timer, waits for handlers, and closes every retained owner. */
+    /**
+     * Stops the timer, waits for handlers, and closes every retained owner.
+     *
+     * Later `Run` calls reject.
+     *
+     * @returns {Promise<void>} Settles when every owner is closed.
+     */
     async Close()
     {
         this.#closed = true;
@@ -211,7 +298,13 @@ export class CjsToolBuildCache
         this.#current.clear();
     }
 
-    /** Reports reference counts without guessing retained bytes or forcing GC. */
+    /**
+     * Reports reference counts without guessing retained bytes or forcing GC.
+     *
+     * @returns {{activeRequests: number, builds: number, residentUnits: number, entries: number, owners: Record<string, number>}}
+     *   Active operations, tracked builds, resident build units as the budget
+     *   counts them, total entries, and entries per registered map name.
+     */
     GetStats()
     {
         this.#PruneGroups();
@@ -224,21 +317,37 @@ export class CjsToolBuildCache
         };
     }
 
-    /** Refreshes one exact owner identity on a successful cache access. */
+    /**
+     * Refreshes one exact owner identity on a successful cache access.
+     *
+     * @param {Array<string|number>} pair The `[target, build]` identity.
+     */
     #Touch([target, build])
     {
         const key = JSON.stringify([target, String(build)]);
         this.#groups.set(key, { target, build: String(build), lastUsed: this.#now() });
     }
 
-    /** Tests whether either current facet still identifies this build. */
+    /**
+     * Tests whether either current facet still identifies this build.
+     *
+     * @param {{target: string, build: string}} group A tracked build.
+     * @returns {boolean} True when the build is current for resources or SDE.
+     */
     #IsCurrent(group)
     {
         return ["resources", "sde"].some(facet =>
             (this.#current.get(JSON.stringify([group.target, facet])) ?? []).includes(group.build));
     }
 
-    /** Counts a current resources/SDE pair once and each pinned build separately. */
+    /**
+     * Counts a current resources/SDE pair once and each pinned build separately.
+     *
+     * Several values of one closable map that resolve to the same build are
+     * each counted, since each may own its own database.
+     *
+     * @returns {number} Resident build units.
+     */
     #Units()
     {
         let units = 0;
@@ -281,13 +390,25 @@ export class CjsToolBuildCache
         return units + duplicates;
     }
 
-    /** Keeps current facets of a target together during budget retirement. */
+    /**
+     * Keeps current facets of a target together during budget retirement.
+     *
+     * @param {string} key The group's `[target, build]` JSON key.
+     * @param {{target: string, build: string}} group The tracked build.
+     * @returns {string} One shared key for every current build of the target,
+     *   otherwise the group's own key.
+     */
     #UnitKey(key, group)
     {
         return this.#IsCurrent(group) ? JSON.stringify([group.target, "current"]) : key;
     }
 
-    /** Checks the secondary service-wide count limits. */
+    /**
+     * Checks the secondary service-wide count limits.
+     *
+     * @returns {boolean} True when resident units exceed `maximumBuilds` or
+     *   entries exceed `maximumEntries`.
+     */
     #OverBudget()
     {
         this.#PruneGroups();
@@ -295,7 +416,12 @@ export class CjsToolBuildCache
             || this.#maps.reduce((sum, item) => sum + item.map.size, 0) > this.maximumEntries;
     }
 
-    /** Drops bookkeeping for failed loads and ordinary recency deletions. */
+    /**
+     * Drops bookkeeping for failed loads and ordinary recency deletions.
+     *
+     * A tracked build is forgotten when no registered map holds an entry for
+     * it.
+     */
     #PruneGroups()
     {
         const present = new Set();
@@ -306,7 +432,18 @@ export class CjsToolBuildCache
         for (const key of this.#groups.keys()) if (!present.has(key)) this.#groups.delete(key);
     }
 
-    /** Removes every reference before closing selected SDE sources. */
+    /**
+     * Removes every reference before closing selected SDE sources.
+     *
+     * Entries of the selected builds leave every map; dependent maps are
+     * cleared when anything closable leaves; then each distinct value is
+     * closed once. A value whose promise rejected is skipped.
+     *
+     * @param {Set<string>} keys `[target, build]` JSON keys of the builds to
+     *   retire.
+     * @returns {Promise<void>} Settles when every close has finished.
+     * @throws {*} The first close failure, after every close has run.
+     */
     async #Retire(keys)
     {
         if (!keys.size) return;

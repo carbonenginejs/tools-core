@@ -5,6 +5,12 @@ export class CjsToolBoundedFetchError extends Error
     /**
      * Creates a coded transport failure while retaining an optional underlying
      * cause.
+     *
+     * @param {string} code Stable failure code: `request_aborted`,
+     *   `request_timeout`, `invalid_response` or `response_too_large`.
+     * @param {string} message Human-readable message.
+     * @param {object} [options={}] Error options.
+     * @param {*} [options.cause] Underlying cause, passed to `Error`.
      */
     constructor(code, message, { cause = undefined } = {})
     {
@@ -19,7 +25,27 @@ export class CjsToolBoundedFetchError extends Error
 export class CjsToolBoundedFetch
 {
 
-    /** Runs asynchronous work behind a hard deadline and composed caller cancellation. */
+    /**
+     * Runs asynchronous work behind a hard deadline and composed caller cancellation.
+     *
+     * The callback receives a signal that aborts when the deadline passes or
+     * the caller's signal aborts; the returned promise rejects at that moment
+     * even if the callback has not settled.
+     *
+     * @template T
+     * @param {function(AbortSignal): (T|Promise<T>)} callback Work to run.
+     * @param {object} [options={}] Deadline and cancellation.
+     * @param {number} options.timeoutMs Deadline in milliseconds; a positive
+     *   safe integer.
+     * @param {AbortSignal} [options.signal] Caller cancellation.
+     * @param {string} [options.label="Remote request"] Name used in error
+     *   messages.
+     * @returns {Promise<T>} The callback's result.
+     * @throws {TypeError} When the callback is not a function, the timeout is
+     *   invalid, or the signal is not an AbortSignal.
+     * @throws {CjsToolBoundedFetchError} With `request_aborted` when the caller
+     *   cancels, or `request_timeout` when the deadline passes.
+     */
     static async run(callback, {
         timeoutMs,
         signal = undefined,
@@ -92,7 +118,27 @@ export class CjsToolBoundedFetch
         }
     }
 
-    /** Calls a Fetch-compatible adapter behind the shared deadline boundary. */
+    /**
+     * Calls a Fetch-compatible adapter behind the shared deadline boundary.
+     *
+     * The fetch receives the request options with the bounded signal in place
+     * of the caller's. The caller's signal is `limits.signal`, else
+     * `options.signal`.
+     *
+     * @param {typeof fetch} fetchImplementation Fetch-compatible function.
+     * @param {string|URL} url Request URL.
+     * @param {object} [options={}] Fetch request options.
+     * @param {object} [limits={}] Deadline and cancellation, as `run` takes
+     *   them.
+     * @param {number} limits.timeoutMs Deadline in milliseconds.
+     * @param {AbortSignal} [limits.signal] Caller cancellation.
+     * @param {string} [limits.label="Remote request"] Name used in error
+     *   messages.
+     * @returns {Promise<Response>} The response, not yet read or status-checked.
+     * @throws {TypeError} When `fetchImplementation` is not a function.
+     * @throws {CjsToolBoundedFetchError} When the request is cancelled, times
+     *   out, or the fetch returns no object (`invalid_response`).
+     */
     static request(fetchImplementation, url, options = {}, limits = {})
     {
         if (typeof fetchImplementation !== "function")
@@ -121,7 +167,26 @@ export class CjsToolBoundedFetch
         }, { ...limits, signal });
     }
 
-    /** Reads one response body incrementally and fails before retaining excess bytes. */
+    /**
+     * Reads one response body incrementally and fails before retaining excess bytes.
+     *
+     * With `timeoutMs` the read runs behind its own deadline through `run`.
+     *
+     * @param {Response|object} response Fetch response, or an object with a
+     *   Web stream, async-iterable or `arrayBuffer()` body.
+     * @param {object} [options={}] Read limits.
+     * @param {number} options.maxBytes Largest body accepted; a positive safe
+     *   integer.
+     * @param {string} [options.label="Remote response"] Name used in error
+     *   messages.
+     * @param {number} [options.timeoutMs] Deadline for the body read.
+     * @param {AbortSignal} [options.signal] Caller cancellation.
+     * @returns {Promise<Buffer>} The body bytes.
+     * @throws {TypeError} When `maxBytes` is invalid or the signal is not an
+     *   AbortSignal.
+     * @throws {CjsToolBoundedFetchError} When the read is cancelled, times out,
+     *   exceeds `maxBytes`, or the response has no readable body.
+     */
     static async readBytes(response, {
         maxBytes,
         label = "Remote response",
@@ -159,6 +224,19 @@ export class CjsToolBoundedFetch
     /**
      * Selects a supported response-body reader and enforces cancellation and
      * byte limits.
+     *
+     * A declared content length over the maximum fails before any read. The
+     * body is read as a Web stream, then as an async iterable, then through
+     * `arrayBuffer()`, whichever the response offers first.
+     *
+     * @param {Response|object} response Response to read.
+     * @param {number} maximum Largest body accepted.
+     * @param {string} label Name used in error messages.
+     * @param {AbortSignal} [signal] Cancellation.
+     * @returns {Promise<Buffer>} The body bytes.
+     * @throws {CjsToolBoundedFetchError} When the read is cancelled, the body
+     *   exceeds the maximum, the content length is invalid, or there is no
+     *   readable body.
      */
     static async readBytesBody(response, maximum, label, signal)
     {
@@ -196,7 +274,28 @@ export class CjsToolBoundedFetch
         );
     }
 
-    /** Reads and parses bounded UTF-8 JSON, retaining compatibility with simple test adapters. */
+    /**
+     * Reads and parses bounded UTF-8 JSON, retaining compatibility with simple test adapters.
+     *
+     * A response with a body or `arrayBuffer()` is read through `readBytes`
+     * and parsed; one with only `json()` is parsed by it and then measured
+     * against `maxBytes`.
+     *
+     * @param {Response|object} response Fetch response, or an object with a
+     *   readable body or a `json()` method.
+     * @param {object} [options={}] Read limits.
+     * @param {number} options.maxBytes Largest body accepted; a positive safe
+     *   integer.
+     * @param {string} [options.label="Remote JSON response"] Name used in error
+     *   messages.
+     * @param {number} [options.timeoutMs] Deadline for the body read.
+     * @param {AbortSignal} [options.signal] Caller cancellation.
+     * @returns {Promise<*>} The parsed JSON value.
+     * @throws {TypeError} When `maxBytes` is invalid.
+     * @throws {CjsToolBoundedFetchError} When the read is cancelled, times out
+     *   or is too large, the body is not valid JSON, or there is no readable
+     *   body.
+     */
     static async readJson(response, {
         maxBytes,
         label = "Remote JSON response",
@@ -279,7 +378,15 @@ export class CjsToolBoundedFetch
         );
     }
 
-    /** Throws before a timed-out operation can continue into another side effect. */
+    /**
+     * Throws before a timed-out operation can continue into another side effect.
+     *
+     * @param {AbortSignal} [signal] Signal to check; nothing happens without one.
+     * @param {string} [label="Remote request"] Name used in the error message.
+     * @throws {Error} The signal's reason when it is an Error, otherwise a
+     *   `CjsToolBoundedFetchError` with `request_aborted`, when the signal has
+     *   aborted.
+     */
     static requireActive(signal, label = "Remote request")
     {
         if (signal?.aborted)
@@ -293,6 +400,14 @@ export class CjsToolBoundedFetch
     /**
      * Consumes a Web readable stream into a bounded buffer and cancels it on
      * failure.
+     *
+     * @param {ReadableStream} stream Stream of byte chunks.
+     * @param {number} maximum Largest total accepted.
+     * @param {string} label Name used in error messages.
+     * @param {AbortSignal} [signal] Cancellation; aborting cancels the stream.
+     * @returns {Promise<Buffer>} The concatenated bytes.
+     * @throws {CjsToolBoundedFetchError} When the read is cancelled, the total
+     *   exceeds the maximum, or a chunk is not bytes.
      */
     static async readWebStream(stream, maximum, label, signal)
     {
@@ -342,6 +457,15 @@ export class CjsToolBoundedFetch
     /**
      * Consumes a Node-style async byte stream into a bounded buffer with abort
      * propagation.
+     *
+     * @param {AsyncIterable<Uint8Array|ArrayBuffer>} stream Byte chunks; its
+     *   `destroy` method, when present, is called on abort.
+     * @param {number} maximum Largest total accepted.
+     * @param {string} label Name used in error messages.
+     * @param {AbortSignal} [signal] Cancellation.
+     * @returns {Promise<Buffer>} The concatenated bytes.
+     * @throws {CjsToolBoundedFetchError} When the read is cancelled, the total
+     *   exceeds the maximum, or a chunk is not bytes.
      */
     static async readAsyncIterable(stream, maximum, label, signal)
     {
@@ -374,6 +498,15 @@ export class CjsToolBoundedFetch
     /**
      * Parses a non-negative safe content-length header when it describes the
      * decoded body, otherwise reports that no usable length was supplied.
+     *
+     * Headers are read through `headers.get` or as a plain object. Any
+     * content encoding other than `identity` makes the length unusable.
+     *
+     * @param {Response|object} response Response whose headers to read.
+     * @returns {number|null} The decoded body length, or null when absent or
+     *   not usable.
+     * @throws {CjsToolBoundedFetchError} With `invalid_response` when the
+     *   header is not a non-negative safe integer.
      */
     static contentLength(response)
     {
@@ -411,7 +544,15 @@ export class CjsToolBoundedFetch
         return value;
     }
 
-    /** Rejects an accumulated response size that exceeds the configured maximum. */
+    /**
+     * Rejects an accumulated response size that exceeds the configured maximum.
+     *
+     * @param {number} byteLength Bytes accumulated so far.
+     * @param {number} maximum Largest total accepted.
+     * @param {string} label Name used in the error message.
+     * @throws {CjsToolBoundedFetchError} With `response_too_large` when
+     *   `byteLength` exceeds `maximum`.
+     */
     static requireByteLength(byteLength, maximum, label)
     {
         if (byteLength > maximum)
@@ -423,6 +564,11 @@ export class CjsToolBoundedFetch
     /**
      * Constructs the stable coded error used when a remote body exceeds its
      * limit.
+     *
+     * @param {string} label Name used in the message.
+     * @param {number} maximum The limit that was exceeded, in bytes.
+     * @returns {CjsToolBoundedFetchError} An error with code
+     *   `response_too_large`; not thrown here.
      */
     static responseTooLarge(label, maximum)
     {
@@ -435,6 +581,15 @@ export class CjsToolBoundedFetch
     /**
      * Converts byte buffers and typed-array views to a Node buffer without
      * accepting other chunks.
+     *
+     * A Buffer is returned as is; an ArrayBuffer or view is wrapped without
+     * copying.
+     *
+     * @param {Buffer|ArrayBuffer|ArrayBufferView} value Body chunk.
+     * @param {string} label Name used in the error message.
+     * @returns {Buffer} The chunk as a Buffer.
+     * @throws {CjsToolBoundedFetchError} With `invalid_response` when the chunk
+     *   is not bytes.
      */
     static toBuffer(value, label)
     {
@@ -459,7 +614,14 @@ export class CjsToolBoundedFetch
         );
     }
 
-    /** Validates a configured bound as a positive safe integer. */
+    /**
+     * Validates a configured bound as a positive safe integer.
+     *
+     * @param {number} value Bound to check.
+     * @param {string} label Option name used in the error message.
+     * @returns {number} The value, unchanged.
+     * @throws {TypeError} When the value is not a safe integer of at least 1.
+     */
     static normalizeLimit(value, label)
     {
         if (!Number.isSafeInteger(value) || value < 1)
