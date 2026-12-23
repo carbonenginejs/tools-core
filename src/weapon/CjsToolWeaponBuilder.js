@@ -38,6 +38,31 @@ const LAUNCHER_SIZE_RULES = Object.freeze([
 const PROJECTILE_GRAPHIC_PATTERN =
     /^res:([/]dx9[/]model[/]turret[/]launcher[/]).+_missile[.]red$/iu;
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * A `carbonenginejs.weaponLibrary` document, as `CjsToolWeaponBuilder.build`
+ * returns it (key-sorted).
+ *
+ * @typedef {object} CjsToolWeaponLibrary
+ * @property {string} schema Always `carbonenginejs.weaponLibrary`.
+ * @property {number} schemaVersion Always 1.
+ * @property {string} sourceTarget Target the tables came from.
+ * @property {string} sourceGame Game the tables came from.
+ * @property {string} sourceProvider Provider the tables came from.
+ * @property {string} sourceBuild Exact build the tables came from.
+ * @property {number} weaponMarketGroupID The weapon market group.
+ * @property {number} ammunitionMarketGroupID The ammunition market group.
+ * @property {Object<string, Object<string, JsonValue>>} types Weapon records keyed by type ID.
+ * @property {Object<string, Object<string, JsonValue>>} ammunition Ammunition records keyed by type ID.
+ * @property {Object<string, Object<string, JsonValue>>} projectiles Launcher projectile graphics keyed by
+ *   graphic ID.
+ * @property {Object<string, Object<string, JsonValue>>} groups Groups holding weapons or ammunition, keyed
+ *   by group ID.
+ * @property {Object<string, Array<{kind: string, typeID: number}>>} names Name candidates keyed by
+ *   lower-case name.
+ */
+
 /**
  * Builds the deterministic SDE-backed weapon and ammunition library.
  *
@@ -61,7 +86,7 @@ export class CjsToolWeaponBuilder
      * @param {string} options.sourceGame Game the tables come from.
      * @param {string} options.sourceProvider Provider the tables come from.
      * @param {string|number} options.sourceBuild Exact numeric build the tables come from.
-     * @returns {object} The key-sorted `carbonenginejs.weaponLibrary` document.
+     * @returns {CjsToolWeaponLibrary} The key-sorted `carbonenginejs.weaponLibrary` document.
      * @throws {TypeError} When a table, a value or the source identity is invalid.
      * @throws {Error} When a weapon has no charge groups or compatible ammunition, a graphic or market group is
      * inconsistent, or a join is missing a record.

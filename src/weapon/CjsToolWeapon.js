@@ -3,6 +3,8 @@ import * as utils from "../utils.js";
 import { CJS_WEAPON_TABLES, CjsToolWeaponBuilder } from "./CjsToolWeaponBuilder.js";
 
 /** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("./CjsToolWeaponBuilder.js").CjsToolWeaponLibrary} CjsToolWeaponLibrary */
 
 /** Front-facing exact-build builder for the offline weapon library. */
 export class CjsToolWeapon
@@ -59,7 +61,7 @@ export class CjsToolWeapon
      * @param {string} [options.sourceGame] Game the target must use.
      * @param {string} [options.sourceProvider] Provider the target must use.
      * @param {string|number} options.sourceBuild Exact build the tables come from.
-     * @returns {object} The `carbonenginejs.weaponLibrary` document.
+     * @returns {CjsToolWeaponLibrary} The `carbonenginejs.weaponLibrary` document.
      * @throws {TypeError} When the source build is not exact, or a table is malformed.
      * @throws {Error} When the target does not support weapons, or the tables are inconsistent.
      */
@@ -87,9 +89,9 @@ export class CjsToolWeapon
      * Loads the required tables and builds a weapon artifact using the source's
      * exact identity.
      *
-     * @param {object} source Exact-build SDE source with `LoadTables(names)` and its `target`, `game`, `provider`
-     * and `build`.
-     * @returns {Promise<object>} The `carbonenginejs.weaponLibrary` document.
+     * @param {CjsToolSdeSource} source Exact-build SDE source with `LoadTables(names)` and its `target`, `game`,
+     * `provider` and `build`.
+     * @returns {Promise<CjsToolWeaponLibrary>} The `carbonenginejs.weaponLibrary` document.
      * @throws {TypeError} When the source has no `LoadTables`.
      */
     async BuildFromSource(source)
@@ -112,7 +114,7 @@ export class CjsToolWeapon
      * Runs a one-shot table-backed weapon build with default services.
      *
      * @param {object} [options={}] Build inputs, as `Build` takes them.
-     * @returns {object} The `carbonenginejs.weaponLibrary` document.
+     * @returns {CjsToolWeaponLibrary} The `carbonenginejs.weaponLibrary` document.
      */
     static build(options = {})
     {
@@ -122,8 +124,8 @@ export class CjsToolWeapon
     /**
      * Runs a one-shot source-backed weapon build with default services.
      *
-     * @param {object} source Exact-build SDE source, as `BuildFromSource` takes it.
-     * @returns {Promise<object>} The `carbonenginejs.weaponLibrary` document.
+     * @param {CjsToolSdeSource} source Exact-build SDE source, as `BuildFromSource` takes it.
+     * @returns {Promise<CjsToolWeaponLibrary>} The `carbonenginejs.weaponLibrary` document.
      */
     static buildFromSource(source)
     {
