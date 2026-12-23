@@ -45,14 +45,18 @@ export class CjsToolBuildAuthority
     #requireVerified = false;
 
     /**
-     * @param {Object} parts
-     * @param {CjsToolBuildObservations} parts.observations
-     * @param {CjsToolBuildPolicy} parts.policy
+     * Assembles the authority from an observation log, a policy and an
+     * injected discovery function.
+     *
+     * @param {object} parts The authority's parts.
+     * @param {CjsToolBuildObservations} parts.observations The observation log.
+     * @param {CjsToolBuildPolicy} parts.policy The pins-and-holds policy.
      * @param {Function} parts.discover - async (target, facet) => build id, or
      *   an object carrying `{ build, released, source, url }`. May throw or
      *   answer null; both mean "upstream did not say".
-     * @param {Boolean} [parts.requireVerified] - serve the newest *verified*
+     * @param {boolean} [parts.requireVerified=false] - serve the newest *verified*
      *   build rather than the newest observed one
+     * @throws {TypeError} When `discover` is not a function.
      */
     constructor({ observations, policy, discover, requireVerified = false })
     {
@@ -67,7 +71,18 @@ export class CjsToolBuildAuthority
         this.#requireVerified = Boolean(requireVerified);
     }
 
-    /** Opens the authority over one durable data root. */
+    /**
+     * Opens the authority over one durable data root, reading its observation
+     * log and policy.
+     *
+     * @param {object} options Opening options.
+     * @param {string} options.dataDirectory Durable data root holding the log and the policy file.
+     * @param {Function} options.discover - async (target, facet) => build id, or an object carrying
+     *   `{ build, released, source, url }`.
+     * @param {boolean} [options.requireVerified=false] Serve the newest verified build.
+     * @returns {Promise<CjsToolBuildAuthority>} The authority.
+     * @throws {Error} When the policy file exists but cannot be read, or `discover` is not a function.
+     */
     static async open({ dataDirectory, discover, requireVerified = false })
     {
         const [ observations, policy ] = await Promise.all([
@@ -78,13 +93,21 @@ export class CjsToolBuildAuthority
         return new CjsToolBuildAuthority({ observations, policy, discover, requireVerified });
     }
 
-    /** The observation log, for callers that want the history rather than an answer. */
+    /**
+     * The observation log, for callers that want the history rather than an answer.
+     *
+     * @returns {CjsToolBuildObservations} The observation log.
+     */
     get observations()
     {
         return this.#observations;
     }
 
-    /** The policy, for reporting pins and stale rules. */
+    /**
+     * The policy, for reporting pins and stale rules.
+     *
+     * @returns {CjsToolBuildPolicy} The policy.
+     */
     get policy()
     {
         return this.#policy;
@@ -100,13 +123,14 @@ export class CjsToolBuildAuthority
      * REASONS, because inventing a policy reason for the absence of a policy
      * decision is how vocabularies rot.
      *
-     * @param {Object} request
-     * @param {String} request.target
-     * @param {String} [request.facet] - `resources` or `sde`
-     * @param {String} [request.buildRef] - a build id, or an alias like `latest`
-     * @param {Boolean} [request.refresh] - ask upstream; false answers from the log
-     * @returns {Promise<Object>} `{ target, facet, build, reason, observedLatest,
+     * @param {object} request The build request.
+     * @param {string} request.target Target name; lower-cased.
+     * @param {string} [request.facet="resources"] - `resources` or `sde`
+     * @param {string} [request.buildRef="latest"] - a build id, or an alias like `latest`
+     * @param {boolean} [request.refresh=true] - ask upstream; false answers from the log
+     * @returns {Promise<object>} `{ target, facet, build, reason, observedLatest,
      *   verified, since, note }`
+     * @throws {TypeError} When `target` is empty.
      */
     async Resolve({ target, facet = "resources", buildRef = "latest", refresh = true })
     {
@@ -156,6 +180,14 @@ export class CjsToolBuildAuthority
      * on different schedules when either side is acquired, so a caller that
      * asks for one and assumes the other is the same is making the mistake
      * this whole service exists to stop.
+     *
+     * @param {object} request The build request.
+     * @param {string} request.target Target name.
+     * @param {string} [request.buildRef="latest"] A build id, or an alias like `latest`.
+     * @param {boolean} [request.refresh=true] Ask upstream; false answers from the log.
+     * @param {string[]} [request.facets=FACETS] Facets to resolve.
+     * @returns {Promise<Object<string, object>>} Frozen `Resolve` answers keyed by facet.
+     * @throws {TypeError} When `target` is empty.
      */
     async ResolveAll({ target, buildRef = "latest", refresh = true, facets = FACETS })
     {
@@ -180,6 +212,16 @@ export class CjsToolBuildAuthority
      * something is new, never whether it still parses. That is not theoretical:
      * one target's faction data carries a logo slot Carbon does not declare, on
      * builds that look correct by every other measure.
+     *
+     * @param {object} verification What was verified.
+     * @param {string} verification.target Target name; lower-cased.
+     * @param {string} [verification.facet="resources"] Facet the build belongs to.
+     * @param {string|number} verification.build Verified build.
+     * @param {?string} [verification.at=null] When it was verified; the current time when null.
+     * @param {string} [verification.source="verification"] What did the verifying.
+     * @param {?string} [verification.note=null] Note recorded in the record's `url` field.
+     * @returns {Promise<object|null>} The record written, or null when it repeats the last verification.
+     * @throws {TypeError} When `build` is missing.
      */
     async Verify({ target, facet = "resources", build, at = null, source = "verification", note = null })
     {
@@ -198,13 +240,26 @@ export class CjsToolBuildAuthority
         });
     }
 
-    /** The newest build recorded as verified for one target and facet, or null. */
+    /**
+     * The newest build recorded as verified for one target and facet, or null.
+     *
+     * @param {string} target Target name.
+     * @param {string} [facet="resources"] Facet.
+     * @returns {?string} The newest verified build, or null when none is recorded.
+     */
     Verified(target, facet = "resources")
     {
         return this.#observations.Builds(String(target).toLowerCase(), VerifiedFacet(facet))[0] ?? null;
     }
 
-    /** Whether one exact build has been verified. */
+    /**
+     * Whether one exact build has been verified.
+     *
+     * @param {string} target Target name.
+     * @param {string} facet Facet.
+     * @param {?(string|number)} build Build to check; absent is never verified.
+     * @returns {boolean} True when the build is recorded as verified.
+     */
     IsVerified(target, facet, build)
     {
         if (build === null || build === undefined) return false;
@@ -229,10 +284,14 @@ export class CjsToolBuildAuthority
      * builds nobody keeps — and pruning against a short set is how the data
      * loss happens.
      *
-     * @param {Object} request
-     * @param {Array<String>} request.targets
-     * @param {Number} [request.window] - how many recent builds to keep per facet
-     * @returns {Promise<Object>} `{ builds: Map<target, Set<build>>, reasons }`
+     * @param {object} request The keep-set request.
+     * @param {Array<string>} request.targets Target names; at least one.
+     * @param {number} [request.window=2] - how many recent builds to keep per facet
+     * @param {string[]} [request.facets=FACETS] Facets to resolve per target.
+     * @param {boolean} [request.refresh=false] Ask upstream; false answers from the log.
+     * @returns {Promise<object>} `{ builds: Map<target, Set<build>>, reasons }`
+     * @throws {TypeError} When `targets` is not a non-empty array.
+     * @throws {Error} When any target and facet cannot be resolved to a build.
      */
     async KeepSet({ targets, window = 2, facets = FACETS, refresh = false })
     {
@@ -313,7 +372,13 @@ export class CjsToolBuildAuthority
         return Object.freeze({ builds, reasons: Object.freeze(reasons) });
     }
 
-    /** Pins that have outlived their reason, which is the likely rot. */
+    /**
+     * Pins that have outlived their reason, which is the likely rot.
+     *
+     * @param {number} [days=30] Age, in days, past which a rule is stale.
+     * @param {Date} [now=new Date()] Time the age is measured from.
+     * @returns {object[]} The policy's stale rules, each with its target and facet.
+     */
     StalePins(days = 30, now = new Date())
     {
         return this.#policy.StaleRules(days, now);
@@ -327,6 +392,10 @@ export class CjsToolBuildAuthority
      * condition this service is designed for, not a failure of it — the policy
      * turns a null into `last-observed`, which is an honest answer where an
      * exception would take the caller down with the network.
+     *
+     * @param {string} target Target name.
+     * @param {string} facet Facet.
+     * @returns {Promise<?string>} The build upstream reported, or null when it said nothing.
      */
     async #Discover(target, facet)
     {
@@ -354,7 +423,13 @@ export class CjsToolBuildAuthority
         }
     }
 
-    /** The newest build the log has seen for one target and facet. */
+    /**
+     * The newest build the log has seen for one target and facet.
+     *
+     * @param {string} target Target name.
+     * @param {string} facet Facet.
+     * @returns {?string} The newest observed build, or null when none has been seen.
+     */
     #Observed(target, facet)
     {
         return this.#observations.Latest(target, facet)?.build ?? null;
@@ -376,6 +451,12 @@ export class CjsToolBuildAuthority
      * A pin outranks the gate. Someone naming an exact build has already made
      * this decision, and overriding them would make a pin conditional on a
      * verification they may have pinned *around*.
+     *
+     * @param {string} target Target name.
+     * @param {string} facet Facet.
+     * @param {object} answer The policy's `Decide` answer.
+     * @returns {object} A copy of the answer with `verified` set, and its build and reason replaced when the
+     * gate substitutes the newest verified build.
      */
     #ApplyVerificationGate(target, facet, answer)
     {

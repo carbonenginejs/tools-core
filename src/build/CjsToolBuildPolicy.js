@@ -91,7 +91,17 @@ export class CjsToolBuildPolicy
 
     #targets = null;
 
-    /** Normalizes a user policy document into an immutable target lookup. */
+    /**
+     * Normalizes a user policy document into an immutable target lookup.
+     * Target names are lower-cased; a facet whose rule is not an object is
+     * dropped.
+     *
+     * @param {object} [document={}] Parsed `build-policy.json` document.
+     * @param {string} [document.schema="carbon.buildPolicy"] Schema name.
+     * @param {number|string} [document.version=1] Schema version.
+     * @param {Object<string, Object<string, object>>} [document.targets] Rules by target, then by facet; each rule
+     * may carry `pin`, `hold`, `since` and `note`.
+     */
     constructor(document = {})
     {
         this.#targets = NormalizeTargets(document?.targets);
@@ -108,6 +118,10 @@ export class CjsToolBuildPolicy
      * An absent file is the normal case and means "no pins, no holds" — never
      * an error, because a policy that has to exist is a policy someone will
      * create empty and stop maintaining.
+     *
+     * @param {string} dataDirectory Durable data root holding `build-policy.json`.
+     * @returns {Promise<CjsToolBuildPolicy>} The policy; an empty one when the file is absent.
+     * @throws {Error} When the file exists but cannot be read or parsed.
      */
     static async read(dataDirectory)
     {
@@ -129,21 +143,31 @@ export class CjsToolBuildPolicy
         }
     }
 
-    /** The rule for one target and facet, or null. */
+    /**
+     * The rule for one target and facet, or null. The target is matched
+     * case-insensitively.
+     *
+     * @param {string} target Target name.
+     * @param {string} facet Facet, `resources` or `sde`.
+     * @returns {?{pin: ?string, hold: boolean, since: ?string, note: ?string}} The frozen rule, or null when
+     * there is none.
+     */
     Rule(target, facet)
     {
         return this.#targets.get(String(target ?? "").toLowerCase())?.[facet] ?? null;
     }
 
     /**
-     * Decides what to serve.
+     * Decides what to serve. A pin wins, then a hold, then what upstream
+     * reports, and last of all what is already held.
      *
-     * @param {Object} request
-     * @param {String} request.target
-     * @param {String} request.facet - `resources` or `sde`
-     * @param {String|null} [request.observedLatest] - what upstream reports now
-     * @param {String|null} [request.cached] - the newest build already held
-     * @returns {Object} `{ build, reason, observedLatest, since, note }`
+     * @param {object} request Decision inputs.
+     * @param {string} request.target Target name.
+     * @param {string} request.facet - `resources` or `sde`
+     * @param {string|null} [request.observedLatest=null] - what upstream reports now
+     * @param {string|null} [request.cached=null] - the newest build already held
+     * @returns {object} `{ build, reason, observedLatest, since, note }`, frozen; `build` and `reason` are null
+     * when nothing is known
      */
     Decide({ target, facet, observedLatest = null, cached = null })
     {
@@ -177,7 +201,15 @@ export class CjsToolBuildPolicy
         return Answer(cached, cached ? REASONS.lastObserved : null, observed, rule);
     }
 
-    /** Pins older than `days`, which are the likely rot. */
+    /**
+     * Pins older than `days`, which are the likely rot. A rule with no readable
+     * `since` date always counts as stale.
+     *
+     * @param {number} [days=30] Age, in days, past which a rule is stale.
+     * @param {Date} [now=new Date()] Time the age is measured from.
+     * @returns {Array<{target: string, facet: string, pin: ?string, hold: boolean, since: ?string, note: ?string}>}
+     * The stale rules, each with its target and facet.
+     */
     StaleRules(days = 30, now = new Date())
     {
         const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;

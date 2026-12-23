@@ -69,6 +69,9 @@ export class CjsToolBuildObservations
     /**
      * Creates an immutable view over one observation-log directory and its
      * normalized records.
+     *
+     * @param {string} directory Durable data root holding `observations.jsonl`.
+     * @param {object[]} [records=[]] Records already read, oldest first; `Record` appends to this array.
      */
     constructor(directory, records = [])
     {
@@ -86,6 +89,10 @@ export class CjsToolBuildObservations
      * append-only and a partial last line is what a crash mid-append leaves;
      * refusing to read the other ten thousand records because of it would lose
      * exactly the history this exists to keep.
+     *
+     * @param {string} dataDirectory Durable data root holding `observations.jsonl`.
+     * @returns {Promise<CjsToolBuildObservations>} The log; an empty one when the file is absent.
+     * @throws {Error} When the file exists but cannot be read.
      */
     static async read(dataDirectory)
     {
@@ -122,13 +129,23 @@ export class CjsToolBuildObservations
         return new CjsToolBuildObservations(dataDirectory, records);
     }
 
-    /** Every record, oldest first. */
+    /**
+     * Every record, oldest first. The log's own array is returned, not a copy.
+     *
+     * @returns {object[]} The frozen records.
+     */
     All()
     {
         return this.#records;
     }
 
-    /** The newest observation for one target and facet, or null. */
+    /**
+     * The newest observation for one target and facet, or null.
+     *
+     * @param {string} target Target name, matched case-insensitively.
+     * @param {string} facet Facet, matched exactly.
+     * @returns {?object} The newest matching record, or null when there is none.
+     */
     Latest(target, facet)
     {
         const wanted = this.#Match(target, facet);
@@ -136,7 +153,14 @@ export class CjsToolBuildObservations
         return wanted.length ? wanted[wanted.length - 1] : null;
     }
 
-    /** Every distinct build seen for one target and facet, newest first. */
+    /**
+     * Every distinct build seen for one target and facet, newest first by
+     * numeric value.
+     *
+     * @param {string} target Target name, matched case-insensitively.
+     * @param {string} facet Facet, matched exactly.
+     * @returns {string[]} The distinct builds.
+     */
     Builds(target, facet)
     {
         const seen = new Set();
@@ -155,7 +179,15 @@ export class CjsToolBuildObservations
      * transitions, so a record is written when the build differs from the last
      * one seen for that target and facet.
      *
-     * @returns {Promise<Object|null>} the record written, or null if unchanged
+     * @param {object} observation What was observed.
+     * @param {string} observation.target Target name.
+     * @param {string} observation.facet Facet the build belongs to.
+     * @param {string|number} observation.build Observed build; absent means nothing is recorded.
+     * @param {?string} [observation.released=null] When upstream says the build was published.
+     * @param {?string} [observation.source=null] How the build was learned.
+     * @param {?string} [observation.url=null] What was read, when there is one.
+     * @param {?string} [observation.at=null] When it was observed; the current time when null.
+     * @returns {Promise<object|null>} the record written, or null if unchanged
      */
     async Record({ target, facet, build, released = null, source = null, url = null, at = null })
     {
@@ -192,7 +224,9 @@ export class CjsToolBuildObservations
      * This is the question the polling schedule was guessed at before there was
      * a log to ask.
      *
-     * @returns {Object} `{ count, first, last, medianHoursBetween, hours }`
+     * @param {string} target Target name, matched case-insensitively.
+     * @param {string} facet Facet, matched exactly.
+     * @returns {object} `{ count, dated, first, last, medianHoursBetween, hours }`
      */
     Cadence(target, facet)
     {
@@ -229,7 +263,13 @@ export class CjsToolBuildObservations
         };
     }
 
-    /** Selects observations for one case-insensitive target and exact facet. */
+    /**
+     * Selects observations for one case-insensitive target and exact facet.
+     *
+     * @param {string} target Target name.
+     * @param {string} facet Facet.
+     * @returns {object[]} Matching records, oldest first.
+     */
     #Match(target, facet)
     {
         const wantedTarget = String(target ?? "").toLowerCase();

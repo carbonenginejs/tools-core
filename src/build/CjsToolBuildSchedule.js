@@ -65,12 +65,15 @@ const AFTER_BUILD_INTERVAL_MS = 60 * 60 * 1000;
 const OUT_OF_WINDOW_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 /**
- * How long an observation stays good before upstream is asked again.
+ * How long an observation stays good before upstream is asked again: a short
+ * interval inside the publish window, an hour just after a build changes, and
+ * otherwise until the window opens, capped at half a day.
  *
- * @param {Object} [state]
- * @param {Number} [state.now] - epoch ms
- * @param {Number} [state.buildSeenAt] - when a build was last observed to change
- * @returns {Number} milliseconds
+ * @param {object} [state] Schedule inputs.
+ * @param {number} [state.now=Date.now()] - epoch ms
+ * @param {?number} [state.buildSeenAt=null] - when a build was last observed to change
+ * @returns {number} milliseconds
+ * @throws {TypeError} When `now` is not a finite number.
  */
 export function NextCheckDelay({ now = Date.now(), buildSeenAt = null } = {})
 {
@@ -102,7 +105,16 @@ export function NextCheckDelay({ now = Date.now(), buildSeenAt = null } = {})
     return Math.min(MillisecondsUntilWindow(at), OUT_OF_WINDOW_INTERVAL_MS);
 }
 
-/** Whether an observation taken at `checkedAt` is still good. */
+/**
+ * Whether an observation taken at `checkedAt` is still good, measured against
+ * the delay `NextCheckDelay` gives for that moment.
+ *
+ * @param {object} [state] Observation inputs.
+ * @param {number} [state.now=Date.now()] Current time, in epoch milliseconds.
+ * @param {?number} [state.checkedAt] When the observation was taken, in epoch milliseconds; absent means never.
+ * @param {?number} [state.buildSeenAt=null] When a build was last observed to change, in epoch milliseconds.
+ * @returns {boolean} True while the observation is still good; false when it was never taken.
+ */
 export function IsFresh({ now = Date.now(), checkedAt, buildSeenAt = null } = {})
 {
     if (checkedAt === null || checkedAt === undefined) return false;
