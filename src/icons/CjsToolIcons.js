@@ -145,6 +145,7 @@ export class CjsToolIcons
  *
  * @param {string} value Source `iconFile` value.
  * @returns {string} Lower-case `res:/` path with an explicit extension.
+ * @throws {TypeError} When the value does not use `res:/`, or a path segment is empty, `.` or `..`.
  */
 export function NormalizeIconResourcePath(value)
 {
