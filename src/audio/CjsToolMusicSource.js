@@ -64,6 +64,8 @@ export class CjsToolMusicSource
      * @param {object} options Source options.
      * @param {CjsMusicLibraryDocument} options.library Music-library document, validated by `installMusicLibrary`.
      * @param {string} options.directory Local music root.
+     * @throws {TypeError} When `directory` is not a non-empty string, or `installMusicLibrary` rejects the
+     *   library.
      */
     constructor({ library, directory } = {})
     {
