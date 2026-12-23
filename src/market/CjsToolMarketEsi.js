@@ -101,10 +101,15 @@ export class CjsToolMarketEsi
     /**
      * Every order for one type in one region, buy and sell.
      *
-     * @param {Object} options
-     * @param {Number} options.regionID
-     * @param {Number} options.typeID
-     * @returns {Promise<{regionID: Number, typeID: Number, orders: Array, observedAt: String, expiresAt: String}>}
+     * Every page of the book is read, up to 40. The answer is held until ESI's
+     * `expires`, and concurrent callers share one read.
+     *
+     * @param {object} options
+     * @param {number|string} options.regionID - the region whose book is read
+     * @param {number|string} options.typeID - the type traded
+     * @returns {Promise<{regionID: number, typeID: number, orders: Array<object>, observedAt: string, expiresAt: string}>}
+     *     the orders, with when they were read and when ESI says they expire
+     * @throws {TypeError} When either ID is not a positive integer.
      */
     async Orders({ regionID, typeID })
     {
@@ -120,6 +125,14 @@ export class CjsToolMarketEsi
      * A different question from the book: what it HAS traded at, rather than
      * what somebody is asking today. ESI recomputes it once a day, which is why
      * its `expires` is hours out rather than minutes.
+     *
+     * @param {object} options
+     * @param {number|string} options.regionID - the region whose history is read
+     * @param {number|string} options.typeID - the type traded
+     * @returns {Promise<{regionID: number, typeID: number, history: Array<object>, observedAt: string, expiresAt: string}>}
+     *     one entry per day (`date`, `average`, `high`, `low`, `orderCount`,
+     *     `volume`), with when it was read and when ESI says it expires
+     * @throws {TypeError} When either ID is not a positive integer.
      */
     async History({ regionID, typeID })
     {
@@ -129,7 +142,12 @@ export class CjsToolMarketEsi
         return this.#Held(`history:${region}:${type}`, () => this.#ReadHistory(region, type));
     }
 
-    /** What is being held, for a service that wants to say. */
+    /**
+     * What is being held, for a service that wants to say.
+     *
+     * @returns {{entries: number, names: number}} The held answers and the held
+     *     location names.
+     */
     Stats()
     {
         return { entries: this.#entries.size, names: this.#names.size };
@@ -138,6 +156,11 @@ export class CjsToolMarketEsi
     /**
      * Collects bounded order-book pages, resolves locations, and records
      * observation and expiry times.
+     *
+     * @param {number} regionID - the region whose book is read
+     * @param {number} typeID - the type traded
+     * @returns {Promise<{regionID: number, typeID: number, orders: Array<object>, observedAt: string, expiresAt: string}>}
+     *     the orders, with when they were read and when they expire
      */
     async #ReadOrders(regionID, typeID)
     {
@@ -175,6 +198,11 @@ export class CjsToolMarketEsi
     /**
      * Projects regional price-history rows with stable field names and cache
      * provenance.
+     *
+     * @param {number} regionID - the region whose history is read
+     * @param {number} typeID - the type traded
+     * @returns {Promise<{regionID: number, typeID: number, history: Array<object>, observedAt: string, expiresAt: string}>}
+     *     the daily rows, with when they were read and when they expire
      */
     async #ReadHistory(regionID, typeID)
     {
@@ -197,7 +225,14 @@ export class CjsToolMarketEsi
         };
     }
 
-    /** One wire row as a record, with the pair of fields that mean an expiry. */
+    /**
+     * One wire row as a record, with the pair of fields that mean an expiry.
+     *
+     * @param {object} row - one ESI order row
+     * @param {Map<number, string>} names - location and system names by ID
+     * @returns {object} the order with `side`, its computed `expiresAt`, and the
+     *     location and system names, null where unknown
+     */
     #Order(row, names)
     {
         const issued = Date.parse(row.issued);
@@ -234,6 +269,10 @@ export class CjsToolMarketEsi
      *
      * Structures — player-owned, id above a trillion — are not public and are
      * left unnamed rather than failing the whole read for them.
+     *
+     * @param {Array<object>} rows - ESI order rows, read for `location_id` and
+     *     `system_id`
+     * @returns {Promise<Map<number, string>>} every name known so far, by ID
      */
     async #Resolve(rows)
     {
@@ -268,7 +307,13 @@ export class CjsToolMarketEsi
         return this.#names;
     }
 
-    /** ESI's own `expires`, as a timestamp, or null. */
+    /**
+     * ESI's own `expires`, as a timestamp, or null.
+     *
+     * @param {Headers|undefined} headers - the response headers
+     * @returns {number|null} the expiry in epoch milliseconds, or null when the
+     *     header is absent, unreadable or already past
+     */
     #Expiry(headers)
     {
         const header = headers?.get?.("expires");
@@ -279,7 +324,15 @@ export class CjsToolMarketEsi
         return Number.isFinite(at) && at > this.#now() ? at : null;
     }
 
-    /** Held until ESI says it has expired, with concurrent callers sharing one read. */
+    /**
+     * Held until ESI says it has expired, with concurrent callers sharing one read.
+     *
+     * A failed read is not held, so the next caller tries again.
+     *
+     * @param {string} key - the answer's cache key
+     * @param {function(): Promise<{expiresAt: string}>} read - produces a fresh answer
+     * @returns {Promise<{expiresAt: string}>} the held or freshly read answer
+     */
     async #Held(key, read)
     {
         const held = this.#entries.get(key);

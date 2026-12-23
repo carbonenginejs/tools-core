@@ -68,10 +68,14 @@ export class CjsToolPlexRate
     #refreshing = null;
 
     /**
-     * @param {Object} options
-     * @param {Object} options.esi - anything with `Get(path)`
-     * @param {Number} [options.ttlMs] - how long a reading stays fresh
-     * @param {Function} [options.now] - clock, for tests
+     * Starts with no reading; the first `Read` fetches one.
+     *
+     * @param {object} options
+     * @param {object} options.esi - anything with `Get(path)`
+     * @param {number} [options.ttlMs=3600000] - how long a reading stays fresh;
+     *     one hour when absent or not positive
+     * @param {function(): number} [options.now] - clock, for tests
+     * @throws {TypeError} When `esi` has no `Get` method.
      */
     constructor({ esi, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = {})
     {
@@ -104,7 +108,12 @@ export class CjsToolPlexRate
         return this.#refreshing;
     }
 
-    /** The last reading without refreshing, however old. Null when never read. */
+    /**
+     * The last reading without refreshing, however old. Null when never read.
+     *
+     * @returns {object|null} the frozen rate (`typeId`, `isk`, `estimate`,
+     *     `source`, `observedAt`, `ttlSeconds`), or null
+     */
     Peek()
     {
         return this.#rate?.value ?? null;
@@ -113,6 +122,11 @@ export class CjsToolPlexRate
     /**
      * Refreshes the cached conversion from the best global buy order with an
      * average-price fallback.
+     *
+     * When neither can be read the last good reading is kept.
+     *
+     * @returns {Promise<object|null>} the new rate, or the last one (null when
+     *     never read) when the refresh failed
      */
     async #Refresh()
     {
