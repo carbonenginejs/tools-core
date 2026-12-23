@@ -30,9 +30,15 @@ export class CjsToolPublicEsi
 {
 
     /**
-     * @param {Object} [options]
-     * @param {String} [options.compatibilityDate] - REQUIRED by every ESI route,
+     * Creates a token-free ESI client for public routes.
+     *
+     * @param {object} [options={}] Client settings and limits.
+     * @param {string} [options.compatibilityDate=ESI_COMPATIBILITY_DATE] - REQUIRED by every ESI route,
      *   and it must be a date that has already passed; see `CjsToolEsiClient`.
+     * @param {string} [options.root="https://esi.evetech.net"] ESI root URL; trailing slashes are dropped.
+     * @param {typeof fetch} [options.fetch=fetchWithUserAgent] Fetch-compatible function.
+     * @param {number} [options.requestTimeoutMs=20000] Deadline for each request, in milliseconds.
+     * @param {number} [options.maxResponseBytes=4194304] Largest response body accepted.
      */
     constructor({
         compatibilityDate = ESI_COMPATIBILITY_DATE,
@@ -56,8 +62,10 @@ export class CjsToolPublicEsi
      * not public after all — which is a caller's mistake and should surface as
      * one rather than being retried into a timeout.
      *
-     * @param {String} path - e.g. "/characters/2124595574"
-     * @returns {Promise<Object>}
+     * @param {string} path - e.g. "/characters/2124595574"
+     * @returns {Promise<*>} The decoded JSON response body.
+     * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
+     *   `upstreamStatus` ESI gave.
      */
     async Get(path)
     {
@@ -73,9 +81,11 @@ export class CjsToolPublicEsi
      * request. They are POSTs because the question is a body, not because they
      * change anything.
      *
-     * @param {String} path - e.g. "/universe/ids"
+     * @param {string} path - e.g. "/universe/ids"
      * @param {*} body - JSON-serialisable
-     * @returns {Promise<Object|Array>}
+     * @returns {Promise<object|Array>} The decoded JSON response body.
+     * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
+     *   `upstreamStatus` ESI gave.
      */
     async Post(path, body)
     {
@@ -91,11 +101,14 @@ export class CjsToolPublicEsi
      * in one response, and `expires`, because ESI says how long its own answer
      * stays true and re-asking sooner is rude at best and rate-limited at worst.
      *
-     * @param {String} path
-     * @param {Object} [options]
-     * @param {String} [options.method]
+     * @param {string} path ESI path, appended to the root.
+     * @param {object} [options={}] Request options.
+     * @param {string} [options.method="GET"] HTTP method.
      * @param {*} [options.body] - JSON-serialisable, for a POST
-     * @returns {Promise<{body: *, headers: Headers, status: Number}>}
+     * @returns {Promise<{body: *, headers: Headers, status: number}>} The decoded body, the response headers and
+     *   the status.
+     * @throws {Error} When ESI answers with an error; the error carries `statusCode` 404 or 502 and the
+     *   `upstreamStatus` ESI gave.
      */
     async Read(path, { method = "GET", body = undefined } = {})
     {

@@ -66,10 +66,14 @@ export class CjsToolPublicIdentity
     #canPost = false;
 
     /**
-     * @param {Object} options
-     * @param {Object} options.esi - anything with `Get(path)`
-     * @param {Number} [options.ttlMs] - how long an affiliation stays fresh
-     * @param {Function} [options.now] - clock, for tests
+     * Creates an identity resolver over a public ESI client. Name lookups also
+     * need the client's `Post(path, body)`.
+     *
+     * @param {object} [options={}] Resolver services and settings.
+     * @param {object} options.esi - anything with `Get(path)`
+     * @param {number} [options.ttlMs=21600000] - how long an affiliation stays fresh
+     * @param {function(): number} [options.now] - clock, for tests
+     * @throws {TypeError} When `esi` has no `Get`.
      */
     constructor({ esi, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = {})
     {
@@ -95,8 +99,10 @@ export class CjsToolPublicIdentity
      * Concurrent callers for the same id share one in-flight resolution: a grid
      * of twenty listings by one seller is one request, not twenty.
      *
-     * @param {Number|String} characterId
-     * @returns {Promise<Object|null>}
+     * @param {number|string} characterId Positive character id.
+     * @returns {Promise<object|null>} `{ characterId, name, corporation, alliance?, observedAt }`, frozen, or null
+     *   when the id is not a character.
+     * @throws {TypeError} When the id is not a positive number.
      */
     async Character(characterId)
     {
@@ -137,6 +143,9 @@ export class CjsToolPublicIdentity
     /**
      * Builds a character observation with corporation and optional alliance
      * details from ESI.
+     *
+     * @param {number} id Character id.
+     * @returns {Promise<object|null>} The frozen character observation, or null when ESI names no character.
      */
     async #Resolve(id)
     {
@@ -175,10 +184,11 @@ export class CjsToolPublicIdentity
      * an id; this answers when what you have is what somebody typed, which is
      * the question every "who am I flying for" field actually asks.
      *
-     * @param {Object} options
-     * @param {String|Number} options.term - a name, or an id
-     * @param {String} options.kind - character, corporation or alliance
-     * @returns {Promise<Object|null>} null when nothing of that kind matches
+     * @param {object} [options={}] The question.
+     * @param {string|number} options.term - a name, or an id
+     * @param {string} options.kind - character, corporation or alliance
+     * @returns {Promise<object|null>} null when nothing of that kind matches
+     * @throws {TypeError} When the kind is unknown, or a name is asked of a client with no `Post`.
      */
     async Resolve({ term, kind } = {})
     {
@@ -224,6 +234,11 @@ export class CjsToolPublicIdentity
     /**
      * Resolves a typed name or numeric term to a frozen public identity
      * observation.
+     *
+     * @param {string} text Trimmed name or decimal id.
+     * @param {{bucket: string, category: string, path: string}} wanted Kind being asked for.
+     * @returns {Promise<object|null>} The identity, with `kind` and `id`, or null when nothing of that kind matches.
+     * @throws {TypeError} When a name is asked of a client with no `Post`.
      */
     async #ResolveTerm(text, wanted)
     {
@@ -264,7 +279,13 @@ export class CjsToolPublicIdentity
         });
     }
 
-    /** An id is just a number, so the CATEGORY is what checks it is the right one. */
+    /**
+     * An id is just a number, so the CATEGORY is what checks it is the right one.
+     *
+     * @param {number} id Candidate id.
+     * @param {{bucket: string, category: string, path: string}} wanted Kind being asked for.
+     * @returns {Promise<?number>} The id when ESI names it as the wanted kind, otherwise null.
+     */
     async #IdentifyId(id, wanted)
     {
         if (!Number.isSafeInteger(id) || id <= 0) return null;
@@ -283,6 +304,12 @@ export class CjsToolPublicIdentity
      * capitalisation the client stored it in. The route takes a LIST, so the
      * casings cost one round trip between them rather than one each, and the
      * answer is whichever spelling the game recognises.
+     *
+     * @param {string} text Typed name.
+     * @param {{bucket: string, category: string, path: string}} wanted Kind being asked for.
+     * @returns {Promise<?number>} The first matching id of the wanted kind, or null when none matches or the
+     *   request fails.
+     * @throws {TypeError} When the client has no `Post`.
      */
     async #IdentifyName(text, wanted)
     {
@@ -314,6 +341,9 @@ export class CjsToolPublicIdentity
     /**
      * Looks up universe-name records and converts request failures to an empty
      * result.
+     *
+     * @param {number[]} ids Ids to name.
+     * @returns {Promise<object[]>} ESI's `{ id, name, category }` records, or an empty array on failure.
      */
     async #PostNames(ids)
     {
@@ -329,7 +359,12 @@ export class CjsToolPublicIdentity
         }
     }
 
-    /** A supporting read whose failure must not lose the character's name. */
+    /**
+     * A supporting read whose failure must not lose the character's name.
+     *
+     * @param {string} path Public ESI path.
+     * @returns {Promise<*>} The decoded response body, or null when the read fails.
+     */
     async #Read(path)
     {
         try
@@ -342,7 +377,10 @@ export class CjsToolPublicIdentity
         }
     }
 
-    /** Oldest out first. A bounded cache, because ids are unbounded. */
+    /**
+     * Oldest out first. A bounded cache, because ids are unbounded. Entries are
+     * dropped in insertion order until the cache holds at most its limit.
+     */
     #Trim()
     {
         while (this.#entries.size > MAX_ENTRIES)
