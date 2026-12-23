@@ -65,6 +65,13 @@ import * as utils from "../utils.js";
  */
 
 /**
+ * One parsed `/{target}/metadata` request route.
+ *
+ * @typedef {object} CjsToolMetadataRoute
+ * @property {string} target Lower-case, decoded target id.
+ */
+
+/**
  * The exact build of each data facet behind one build reference.
  *
  * @typedef {object} CjsToolFacetBuilds
@@ -478,6 +485,7 @@ export class CjsToolHttpProxy
      *
      * @param {http.IncomingMessage} request The incoming request.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When a route fails; a `TypeError` usually means a
      *   malformed request.
      */
@@ -1302,6 +1310,7 @@ export class CjsToolHttpProxy
      * @param {http.IncomingMessage} request The GET or HEAD request.
      * @param {CjsToolTargetRoute} route The parsed route; its topic is `audio`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the audio route is unknown (status 404), malformed,
      *   or the media cannot be resolved or read.
      */
@@ -1441,6 +1450,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolAudioSource|CjsToolMusicTarget} audio
      *   The opened audio target, or its music-only form.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the source build is not exact, or a playlist or song
      *   cannot be resolved or read.
      */
@@ -1598,7 +1608,6 @@ export class CjsToolHttpProxy
         WriteBytes(response, statusCode, result.bytes, headers);
     }
 
-    /** Serves one derived index-answer catalog route. */
     /**
      * Serves one payload by its own address.
      *
@@ -1618,6 +1627,7 @@ export class CjsToolHttpProxy
      * @param {http.IncomingMessage} request The GET or HEAD request.
      * @param {CjsToolAddressedRoute} route The parsed addressed route.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When reading or acquiring the payload fails.
      */
     async #HandleAddressedPayloadRoute(request, route, response)
@@ -1749,6 +1759,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route; its topic is
      *   `billboards`, `cubes`, `nebulas` or `resfiles`, with no path.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the topic is unsupported or the catalog cannot be
      *   opened.
      */
@@ -1800,6 +1811,7 @@ export class CjsToolHttpProxy
      * @param {http.IncomingMessage} request The GET or POST request.
      * @param {CjsToolTargetRoute} route The parsed route; its topic is `sof`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When a hull, insert, name or DNA segment is
      *   malformed.
      * @throws {Error} When the SOF or index service is not configured (status
@@ -2389,6 +2401,7 @@ export class CjsToolHttpProxy
      *
      * @param {URL} url The parsed request URL.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the store fails to answer.
      */
     async #HandleSkinrStoreRoute(url, response)
@@ -2504,6 +2517,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route; its topic is `dna`.
      * @param {URL} url The parsed request URL, for its query.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When a verb's required query parameter is missing.
      * @throws {Error} When the SDE cannot be opened or a lookup fails for a
      *   reason other than not found or ambiguous.
@@ -2648,6 +2662,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route; its topic is `sde`.
      * @param {URL} url The parsed request URL, for its query.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When the filter parameters are combined wrongly.
      * @throws {Error} When the SDE cannot be opened or queried.
      */
@@ -2786,7 +2801,6 @@ export class CjsToolHttpProxy
         }, headers);
     }
 
-    /** Serves one SKIN or SKINR library route. */
     /**
      * The EVE SSO legs: start a login, receive the redirect, report state.
      *
@@ -2800,6 +2814,7 @@ export class CjsToolHttpProxy
      *
      * @param {URL} url The parsed request URL under `/v1/auth/esi/`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the token store or an ESI request fails.
      */
     async #HandleEsiAuthRoute(url, response)
@@ -3033,18 +3048,6 @@ export class CjsToolHttpProxy
     }
 
     /**
-     * Generates the SOF pattern and DNA for a posted SKINR payload.
-     *
-     * POST rather than a GET on a skinr id, because the payload is the general
-     * case: a private or unbaked design exists only in the hands of whoever
-     * fetched it, and this service has no session with which to fetch one on a
-     * user's behalf. A GET by id can be added for baked, publicly listed skins -
-     * it is additive, not a replacement.
-     *
-     * The hull DNA is resolved here rather than asked of the caller, since the
-     * SDE that answers it is already open.
-     */
-    /**
      * Generates the pattern for a baked SKINR skin, fetched by id.
      *
      * The convenience form of the POST route: a baked skin cannot change, so
@@ -3056,6 +3059,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route; its path is
      *   `pattern/{skinrID}`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When the SKINR id is not 16 to 128 hexadecimal
      *   characters, or the design cannot be generated.
      * @throws {Error} When the ESI request or the SDE fails.
@@ -3088,11 +3092,21 @@ export class CjsToolHttpProxy
     /**
      * Generates a SOF pattern from one caller-supplied SKINR design.
      *
+     * POST rather than a GET on a skinr id, because the payload is the general
+     * case: a private or unbaked design exists only in the hands of whoever
+     * fetched it, and this service has no session with which to fetch one on a
+     * user's behalf. The GET by id beside it serves baked skins this service's
+     * token can read; it is additive, not a replacement.
+     *
+     * The hull DNA is resolved here rather than asked of the caller, since the
+     * SDE that answers it is already open.
+     *
      * @param {http.IncomingMessage} request The POST request; its JSON body is
      *   the SKINR payload.
      * @param {CjsToolTargetRoute} route The parsed route; its path is
      *   `pattern`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When the body is not a JSON object or the design
      *   cannot be generated.
      * @throws {Error} When the body is not valid JSON (status 400) or too large
@@ -3121,6 +3135,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route.
      * @param {Object<string, JsonValue>} skin SKINR payload, as ESI sends it.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When the payload has no `ship_type_id`, or generation
      *   rejects it (status 400).
      * @throws {Error} When the SDE or the SKIN libraries cannot be opened.
@@ -3188,6 +3203,7 @@ export class CjsToolHttpProxy
      *   or `skinr`.
      * @param {URL} url The parsed request URL, for its query.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When `lookup` or `search` has no name.
      * @throws {Error} When the SDE or the libraries cannot be opened.
      */
@@ -3266,6 +3282,7 @@ export class CjsToolHttpProxy
      *   `weapons`.
      * @param {URL} url The parsed request URL, for its query.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When `lookup` or `search` has no name.
      * @throws {Error} When the SDE or the library cannot be opened.
      */
@@ -3447,7 +3464,6 @@ export class CjsToolHttpProxy
         return this.#skinLibraries.get(key);
     }
 
-    /** Opens or reuses one exact-build weapon library. */
     /**
      * Serves one map route.
      *
@@ -3473,6 +3489,7 @@ export class CjsToolHttpProxy
      * @param {URL} url The parsed request URL, for `q`, `kind`, `limit`,
      *   `lang` and `expand`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When a search has no query.
      * @throws {Error} When the SDE cannot be opened or the map fails.
      */
@@ -3633,6 +3650,7 @@ export class CjsToolHttpProxy
      * @param {{typeID: (string|number), profile?: object, sections?: (string|Array<string>)}|null} body
      *   The POST body, or null for a GET.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When the type id or profile is malformed.
      * @throws {Error} When the SDE cannot be opened or evaluation fails.
      */
@@ -3694,6 +3712,7 @@ export class CjsToolHttpProxy
      *   `industry`.
      * @param {URL} url The parsed request URL, for `lang`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When the type id is not a positive safe integer.
      * @throws {Error} When the SDE cannot be opened or the recipe fails.
      */
@@ -3747,6 +3766,7 @@ export class CjsToolHttpProxy
      *   POST body (an ESI `fitting` record, or pasted `text`), or null for a
      *   GET.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the SDE cannot be opened or the fitting cannot be
      *   parsed.
      */
@@ -3816,6 +3836,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolSkillPlanBody|null} [body=null] The POST body, or null for a GET; its
      *   `skills` is a comma- or space-separated string, or an array of ids or
      *   `{ typeID }` records.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {TypeError} When a type id is not a positive safe integer.
      * @throws {Error} When the SDE cannot be opened or a lookup fails.
      */
@@ -3928,7 +3949,6 @@ export class CjsToolHttpProxy
         return this.#fittings.get(key);
     }
 
-    /** One `CjsToolDogma` per open build, holding its attribute catalog. */
     /**
      * Serves one composed type.
      *
@@ -3944,6 +3964,7 @@ export class CjsToolHttpProxy
      *   `types`.
      * @param {URL} url The parsed request URL, for `lang`.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the SDE cannot be opened or a lookup fails.
      */
     async #HandleTypesRoute(route, url, response)
@@ -4020,6 +4041,7 @@ export class CjsToolHttpProxy
      * @param {CjsToolTargetRoute} route The parsed route; its topic is
      *   `icons`, with an optional icon id as the path.
      * @param {http.ServerResponse} response The response to write.
+     * @returns {Promise<void>} Settles when the response is written.
      * @throws {Error} When the SDE cannot be opened or the catalog fails.
      */
     async #HandleIconsRoute(route, response)
@@ -4087,7 +4109,8 @@ export class CjsToolHttpProxy
     }
 
     /**
-     * Returns one dogma composer per open exact-build source.
+     * Returns one dogma composer per open exact-build source, holding its
+     * attribute catalog.
      *
      * @param {CjsToolSdeSource} source The open SDE source.
      * @returns {Promise<CjsToolDogma>} The build's dogma composer, created on
@@ -4264,28 +4287,23 @@ function RequireResourceRequest(value)
     };
 }
 
-/**
- * Matches the provider-clients route.
- *
- * Sits beside the build route deliberately: a client name exists to resolve a
- * build, so the place that lists clients is the place that reports their
- * builds. Nothing downstream should be carrying the name itself.
- *
- * @param {string} pathname Request path.
- * @returns {object|null} Route parts, or null.
- */
-/**
- * `/{target}/metadata`.
- *
- * Matched before the generic target route, which would otherwise read
- * `metadata` as a build reference.
- */
 /** Whether a value is a URL rather than a reason token. */
 function IsUrl(value)
 {
     return typeof value === "string" && /^https?:\/\//u.test(value);
 }
 
+/**
+ * Matches `/{target}/metadata` (or `/{target}/metadata.json`), the
+ * target-shaped form of the provider-clients route.
+ *
+ * Matched before the generic target route, which would otherwise read
+ * `metadata` as a build reference.
+ *
+ * @param {string} pathname Request path.
+ * @returns {CjsToolMetadataRoute|null} The frozen route, or null when the path does not match.
+ * @throws {TypeError} When the target segment holds invalid URL encoding.
+ */
 function MatchMetadataRoute(pathname)
 {
     const match = pathname.match(/^\/([^/]+)\/metadata(?:\.json)?$/iu);
@@ -4302,19 +4320,6 @@ function MatchMetadataRoute(pathname)
     }
 }
 
-/**
- * Matches `/resfiles/{shard}/{address}`, and `/appfiles/...` for the same store.
- *
- * Both names are accepted and both resolve to the same tree, because on disk
- * there IS one tree: a payload is named by its contents, so the same bytes are
- * one file whichever index declared them. The two names describe where bytes are
- * ACQUIRED from - `resources.eveonline` and `binaries.eveonline` in CCP's older
- * terms - which is a question for the code that downloads, not for the code that
- * serves what is already here.
- *
- * The shard has to match the address it contains, or the same payload would be
- * reachable at 256 URLs and each would cache separately.
- */
 /**
  * Gets the content address of a resolved payload, or null when it has none.
  *
@@ -4333,6 +4338,23 @@ function ContentAddressOf(resolution)
         : null;
 }
 
+/**
+ * Matches `/resfiles/{shard}/{address}`, and `/appfiles/...` for the same store.
+ *
+ * Both names are accepted and both resolve to the same tree, because on disk
+ * there IS one tree: a payload is named by its contents, so the same bytes are
+ * one file whichever index declared them. The two names describe where bytes are
+ * ACQUIRED from - `resources.eveonline` and `binaries.eveonline` in CCP's older
+ * terms - which is a question for the code that downloads, not for the code that
+ * serves what is already here.
+ *
+ * The shard has to match the address it contains, or the same payload would be
+ * reachable at 256 URLs and each would cache separately.
+ *
+ * @param {string} pathname Request path.
+ * @returns {CjsToolAddressedRoute|null} The frozen route, or null when the path does not match or its
+ *   shard is not the start of its address.
+ */
 function MatchAddressedPayloadRoute(pathname)
 {
     const match = pathname.match(
@@ -5060,7 +5082,6 @@ async function ReadJson(request, maxBytes)
     }
 }
 
-/** What ESI requires before it will list a character's saved fittings. */
 /**
  * Skill identifiers from a query string or a JSON body.
  *
@@ -5091,6 +5112,7 @@ function SkillPlanTargets(value)
     return ids;
 }
 
+/** What ESI requires before it will list a character's saved fittings. */
 export const FITTINGS_SCOPE = "esi-fittings.read_fittings.v1";
 export const SKILLS_SCOPE = "esi-skills.read_skills.v1";
 
