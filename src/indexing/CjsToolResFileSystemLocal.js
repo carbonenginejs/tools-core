@@ -1,6 +1,8 @@
 import { BlueFileUtil, BlueResFileSystemForm, BlueResFileSystemLocal } from "@carbonenginejs/runtime/blue";
 import { CjsToolIndexAnswerCatalog } from "./CjsToolIndexAnswerCatalog.js";
 
+/** @typedef {import("@carbonenginejs/runtime/blue").BlueResFileSystemRequest} BlueResFileSystemRequest */
+
 /**
  * The exact-build source a local file system reads through.
  *
@@ -80,7 +82,8 @@ export class CjsToolResFileSystemLocal extends BlueResFileSystemLocal
      * @adapted asynchronous, answering `{ form: "bytes", data }` (IBlueResFileSystem.js), read through the build's
      *   `Fetch`
      * @param {string} resPath Path read under this instance's protocol.
-     * @param {object} _request The form to answer in, and a signal; unused, since only bytes are answered.
+     * @param {BlueResFileSystemRequest} _request The form to answer in, and a signal; unused, since only bytes are
+     *   answered.
      * @returns {Promise<{form: string, data: Uint8Array}>} The file's bytes in the `bytes` form.
      * @throws {Error} When the build does not declare the file or it cannot be fetched.
      */

@@ -17,6 +17,24 @@ import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
 /** @typedef {import("./CjsToolIndexBuildResolver.js").CjsToolIndexBuildReference} CjsToolIndexBuildReference */
 /** @typedef {import("./CjsToolIndexGraph.js").CjsToolIndexGraph} CjsToolIndexGraph */
+/** @typedef {import("./CjsToolIndexGeneratedStore.js").CjsToolIndexGeneratedInstall} CjsToolIndexGeneratedInstall */
+
+/**
+ * One registered target as `CjsToolIndex.ListTargets` lists it: the target's
+ * own fields plus its profile's clients.
+ *
+ * @typedef {object} CjsToolIndexListedTarget
+ * @property {string} id Target identifier.
+ * @property {string} game Game classification.
+ * @property {string} provider Provider id within the game.
+ * @property {string|null} client Default client build reference, or null.
+ * @property {ReadonlyArray<string>} libraries Library builders audited for the target.
+ * @property {ReadonlyArray<string>} topics Public data topics the target serves.
+ * @property {ReadonlyArray<{target: string, names: string[]}>} overlaySources Overlay sources by target.
+ * @property {Readonly<Object<string, string>>} topicSources Target supplying each advertised topic.
+ * @property {Array<{id: string, token: (string|null)}>} clients The profile's clients and their metadata
+ *   tokens.
+ */
 
 /** Facade for complete indexes and cached remote app/res file retrieval. */
 export class CjsToolIndex
@@ -164,7 +182,7 @@ export class CjsToolIndex
      *
      * Each target also lists its profile's clients with their metadata tokens.
      *
-     * @returns {Array<object>} One deep-frozen object per registered target:
+     * @returns {Array<CjsToolIndexListedTarget>} One deep-frozen object per registered target:
      *   the target's own fields plus `clients`, an array of `{ id, token }`.
      */
     ListTargets()
@@ -737,7 +755,7 @@ export class CjsToolIndex
      * @param {Array<object>} options.entries Content-addressed `res:/` entries.
      * @param {object|null} [options.provenance] Record of what produced the
      *   group.
-     * @returns {Promise<object>} The frozen group descriptor with its build
+     * @returns {Promise<CjsToolIndexGeneratedInstall>} The frozen group descriptor with its build
      *   identity.
      * @throws {Error} When there is no shared cache, the target is unknown, or
      *   the installation fails.

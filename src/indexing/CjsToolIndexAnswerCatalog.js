@@ -1,6 +1,9 @@
 import { BlueResFileSystemRemote, BluePaths, RemoteFileCache } from "@carbonenginejs/runtime/blue";
 import { normalizeLogicalPath } from "./CjsToolIndexEntry.js";
 
+/** @typedef {import("./CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
+/** @typedef {import("./CjsToolIndexOverlaySource.js").CjsToolIndexOverlaySource} CjsToolIndexOverlaySource */
+
 const MAX_RES_PATH_INSERT_PATHS = 4096;
 
 /** Immutable target/build answers derived from one composed resource view. */
@@ -25,7 +28,7 @@ export class CjsToolIndexAnswerCatalog
      * are decided by its FileExists, as Carbon's SOF asks BePaths
      * (EveSOFDNA.cpp:11-14). One per exact build, since a host serves several.
      *
-     * @param {{ Match: function(string, object): ReadonlyArray<object> }} source
+     * @param {CjsToolIndexSource|CjsToolIndexOverlaySource} source
      *   The exact-build source, such as a `CjsToolIndexOverlaySource`; its
      *   `target`, `game`, `provider`, `buildRef`, `build` and `client` are
      *   copied when present.

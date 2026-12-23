@@ -13,6 +13,7 @@ import { normalizeTargetId } from "../target/CjsToolTarget.js";
 
 /** @typedef {import("./CjsToolIndexGraph.js").CjsToolIndexResolution} CjsToolIndexResolution */
 /** @typedef {import("./CjsToolIndexGroup.js").CjsToolIndexGroup} CjsToolIndexGroup */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
 
 /**
  * An overlay's `overlay.json` manifest plus the directory it lives in, as the
@@ -44,6 +45,14 @@ import { normalizeTargetId } from "../target/CjsToolTarget.js";
  *   overlay.
  * @property {object|null} provenance Caller-supplied record of what produced
  *   the overlay.
+ */
+
+/**
+ * How one backend's stored translations were produced: named fields the
+ * caller defines, such as `builder` and `qualification`, plus the
+ * `updatedAt` time the store stamps when it writes the marker.
+ *
+ * @typedef {Object<string, JsonValue>} CjsToolIndexTranslationMarker
  */
 
 const ManifestSchema = "carbon.resource-overlay";
@@ -969,7 +978,7 @@ export class CjsToolIndexOverlayStore
      * this file is trying to work out why a build did or did not rebuild, and
      * `"b0.1.0+structural"` requires reading this source to decode.
      *
-     * @returns {Promise<Record<string, object>>} Markers keyed by backend
+     * @returns {Promise<Record<string, CjsToolIndexTranslationMarker>>} Markers keyed by backend
      *   suffix; empty when the marker file does not exist.
      * @throws {SyntaxError} When the marker file is not valid JSON.
      */
@@ -1001,8 +1010,8 @@ export class CjsToolIndexOverlayStore
      * `updatedAt`; other backends' markers are kept.
      *
      * @param {string} suffix Backend suffix, such as `webgpu`.
-     * @param {object} marker Named fields describing the producer.
-     * @returns {Promise<Record<string, object>>} Every backend's marker after
+     * @param {CjsToolIndexTranslationMarker} marker Named fields describing the producer.
+     * @returns {Promise<Record<string, CjsToolIndexTranslationMarker>>} Every backend's marker after
      *   the write, deep-frozen.
      */
     async WriteTranslationMarker(suffix, marker)

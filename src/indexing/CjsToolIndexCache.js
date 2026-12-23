@@ -1,5 +1,7 @@
 import { CjsToolCache } from "../cache/CjsToolCache.js";
 
+/** @typedef {import("../cache/CjsToolCache.js").CjsToolCacheIndexIdentity} CjsToolCacheIndexIdentity */
+
 /**
  * Index-module adapter over tools-core's one shared cache.
  */
@@ -33,7 +35,7 @@ export class CjsToolIndexCache
      *
      * Forwards to `CjsToolCache.GetIndexPath`.
      *
-     * @param {...(string|number|object)} identity Target, build and file name,
+     * @param {...(string|number|CjsToolCacheIndexIdentity)} identity Target, build and file name,
      *   or an identity object, as `CjsToolCache.GetIndexPath` takes them.
      * @returns {string} Absolute index path.
      */
@@ -63,7 +65,7 @@ export class CjsToolIndexCache
      *
      * Forwards to `CjsToolCache.ReadIndex`.
      *
-     * @param {...(string|number|object)} identity Target, build and file name,
+     * @param {...(string|number|CjsToolCacheIndexIdentity)} identity Target, build and file name,
      *   or an identity object, as `CjsToolCache.ReadIndex` takes them.
      * @returns {Promise<{cachePath: string, bytes: Buffer}|null>} The cached
      *   path and bytes, or null when absent.
@@ -78,7 +80,7 @@ export class CjsToolIndexCache
      *
      * Forwards to `CjsToolCache.WriteIndex`.
      *
-     * @param {...(string|number|object|Uint8Array|ArrayBuffer)} identity
+     * @param {...(string|number|CjsToolCacheIndexIdentity|Uint8Array|ArrayBuffer)} identity
      *   Target, build, file name and bytes, as `CjsToolCache.WriteIndex` takes
      *   them.
      * @returns {Promise<string>} The absolute path written.

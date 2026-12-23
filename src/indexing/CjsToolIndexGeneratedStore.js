@@ -19,6 +19,40 @@ const ManifestVersion = 1;
 const ManifestName = "resource-indexes";
 const ManifestArtifactVersion = "v1";
 
+/**
+ * One installed group, as the generated-index manifest records it.
+ *
+ * @typedef {object} CjsToolIndexGeneratedGroup
+ * @property {string} name Group name.
+ * @property {string} mode Always `fallback`.
+ * @property {string} storageKind Always `generated-cache`.
+ * @property {string} indexFile Index file name in the build's index cache.
+ * @property {string} indexSha256 SHA-256 of the index file, in hex.
+ * @property {number} rowCount Rows in the index.
+ * @property {number} byteLength Total uncompressed size of the entries.
+ * @property {object|null} provenance Record of what produced the group.
+ */
+
+/**
+ * The generated-index manifest of one exact build.
+ *
+ * @typedef {object} CjsToolIndexGeneratedManifest
+ * @property {string} schema Always `carbon.generatedResourceIndexes`.
+ * @property {number} version Always 1.
+ * @property {string} target Target id.
+ * @property {string} game Game name.
+ * @property {string} provider Provider id.
+ * @property {string} build Exact build.
+ * @property {Object<string, CjsToolIndexGeneratedGroup>} groups Installed groups by name.
+ */
+
+/**
+ * One installed group with its build identity, as
+ * `CjsToolIndexGeneratedStore.Install` returns it.
+ *
+ * @typedef {{target: string, game: string, provider: string, build: string} & CjsToolIndexGeneratedGroup} CjsToolIndexGeneratedInstall
+ */
+
 /** Exact-build generated resfileindex groups backed by shared ResFiles bytes. */
 export class CjsToolIndexGeneratedStore
 {
@@ -65,7 +99,7 @@ export class CjsToolIndexGeneratedStore
      *   `res:/` entries with a checksum and one exact byte length.
      * @param {object|null} [options.provenance=null] Record of what produced
      *   the group.
-     * @returns {Promise<{target: string, game: string, provider: string, build: string, name: string, mode: string, storageKind: string, indexFile: string, indexSha256: string, rowCount: number, byteLength: number, provenance: (object|null)}>}
+     * @returns {Promise<CjsToolIndexGeneratedInstall>}
      *   The frozen group descriptor with its build identity.
      * @throws {TypeError} When an identity field is invalid or there are no
      *   entries.
@@ -283,7 +317,7 @@ export class CjsToolIndexGeneratedStore
      * @param {string} identity.game Game name.
      * @param {string} identity.provider Provider id.
      * @param {string} identity.build Exact build.
-     * @returns {Promise<object|null>} The manifest, or null when the build has
+     * @returns {Promise<CjsToolIndexGeneratedManifest|null>} The manifest, or null when the build has
      *   none.
      * @throws {SyntaxError} When the manifest is not valid JSON.
      * @throws {Error} When the manifest is unsupported, names another identity,
