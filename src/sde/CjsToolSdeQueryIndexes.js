@@ -33,6 +33,8 @@
  * time it is opened, which costs one write and never happens again.
  */
 
+/** @typedef {import("./CjsToolSdeDatabase.js").BetterSqlite3Database} BetterSqlite3Database */
+
 /**
  * The register: one entry per (table, JSON path) pair worth seeking on.
  *
@@ -146,7 +148,7 @@ export function QueryIndexSql(entry)
  * not any query can use one, so a superseded expression index is pure cost with
  * no possible benefit.
  *
- * @param {object} database - an open writable better-sqlite3 handle
+ * @param {BetterSqlite3Database} database - an open writable better-sqlite3 handle
  * @returns {Array<string>} the index names dropped
  */
 export function DropStaleQueryIndexes(database)
@@ -172,7 +174,7 @@ export function DropStaleQueryIndexes(database)
  * target's database. Returns the names created, which is what the caller
  * logs — silence about work that took seconds reads as a hang.
  *
- * @param {object} database - an open writable better-sqlite3 handle
+ * @param {BetterSqlite3Database} database - an open writable better-sqlite3 handle
  * @param {Set<string>|null} [tableNames=null] - tables known present, or null to ask
  * @returns {Array<string>} index names created this call
  */
@@ -204,7 +206,7 @@ export function CreateQueryIndexes(database, tableNames = null)
 /**
  * Whether every index the database's own tables call for already exists.
  *
- * @param {object} database - an open better-sqlite3 handle
+ * @param {BetterSqlite3Database} database - an open better-sqlite3 handle
  * @returns {boolean} true when no register index for a present table is missing
  */
 export function HasQueryIndexes(database)

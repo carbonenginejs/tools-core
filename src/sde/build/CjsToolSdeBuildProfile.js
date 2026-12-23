@@ -5,6 +5,8 @@ import {
 } from "../../indexing/CjsToolIndexTargetProfile.js";
 import { ProjectRecords } from "./projectRecords.js";
 
+/** @typedef {import("@carbonenginejs/runtime/resource/formats/fsd/64").CjsFsd64SchemaReader} CjsFsd64SchemaReader */
+
 /**
  * Immutable policy for assembling one target's exact-build SDE.
  *
@@ -31,7 +33,7 @@ export class CjsToolSdeBuildProfile
      * @param {string} data.provider The provider, as provenance.
      * @param {Array<object>} data.sources Source descriptors, each naming a unique
      *   `table` with its `path`, `container` and `required`.
-     * @param {Object<string, object>} [data.readers={}] Table readers by table name.
+     * @param {Object<string, CjsFsd64SchemaReader>} [data.readers={}] Table readers by table name.
      * @param {Object<string, object>} [data.projections={}] Record projections by
      *   table name.
      * @param {Object<string, function(object, object): object>} [data.projectors={}]
@@ -96,7 +98,7 @@ export class CjsToolSdeBuildProfile
      * Returns the reviewed reader selection for a table, or null.
      *
      * @param {string} table The table name.
-     * @returns {object|null} The table's reader.
+     * @returns {CjsFsd64SchemaReader|null} The table's reader.
      * @throws {TypeError} When the name is invalid.
      */
     GetReader(table)

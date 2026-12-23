@@ -53,7 +53,7 @@ export class CjsToolSdeRepository
      * @param {boolean} [options.autoPrepare=true] Prepare a missing database on
      *   first request; only `false` disables it.
      * @param {string} [options.version="v1"] The database version token.
-     * @param {Object<string, object>} [options.preparers] Acquisition channels by
+     * @param {Object<string, CjsToolSdeArchive>} [options.preparers] Acquisition channels by
      *   target ID, each with `PrepareDatabase` and `HasBuild`; `{ eve: archive }`
      *   when absent.
      * @throws {TypeError} When `cache` is not a `CjsToolCache`, `targets` is not a

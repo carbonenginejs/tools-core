@@ -8,6 +8,8 @@
  * which is exactly the distinction the export preserves by leaving the key out.
  */
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /** Identifiers the reader returns as identifier strings; the export publishes numbers. */
 const IDENTIFIER_FIELDS = new Set([ "sofMaterialSetID" ]);
 
@@ -20,7 +22,7 @@ const COPIED_FIELDS = Object.freeze([
 /**
  * Reports whether a decoded value is the container's way of saying "absent".
  *
- * @param {*} value Decoded value.
+ * @param {JsonValue|undefined} value Decoded value; undefined when the record lacks the field.
  * @returns {boolean} True when the value carries nothing.
  */
 function IsAbsent(value)

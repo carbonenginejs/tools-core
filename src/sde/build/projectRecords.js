@@ -14,6 +14,8 @@
 import { NormalizeLabelText } from "./projectTypes.js";
 import { CJS_DEFAULT_LANGUAGE } from "./projectTypes.js";
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
 /**
  * Resolves one label into the export's per-language object.
  *
@@ -310,8 +312,8 @@ function ProjectColor(color, colorSpec)
  * set: a present-but-empty list is dropped too, so the decoded value, not the
  * bit, predicts export presence.
  *
- * @param {*} value Decoded value.
- * @returns {*} Value without empty arrays.
+ * @param {JsonValue} value Decoded value.
+ * @returns {JsonValue} Value without empty arrays.
  */
 function PruneEmptyArrays(value, strings = false)
 {
@@ -344,9 +346,9 @@ function PruneEmptyArrays(value, strings = false)
  * camelCased spelling, because that is the one a reader of the spec will see in
  * the export.
  *
- * @param {*} value Decoded value.
+ * @param {JsonValue} value Decoded value.
  * @param {object} spec Table spec supplying `rename` and `drop`.
- * @returns {*} Value with its keys rewritten.
+ * @returns {JsonValue} Value with its keys rewritten.
  */
 function RewriteKeys(value, spec)
 {

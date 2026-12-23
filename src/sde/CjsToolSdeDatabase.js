@@ -9,6 +9,30 @@ import * as utils from "../utils.js";
 import { RunDerivations } from "./CjsToolSdeDerivations.js";
 import { CreateQueryIndexes, HasQueryIndexes } from "./CjsToolSdeQueryIndexes.js";
 
+/**
+ * An open better-sqlite3 database handle. better-sqlite3 ships no type
+ * declarations, so only the members tools-core calls are named.
+ *
+ * @typedef {object} BetterSqlite3Database
+ * @property {function(string): object} prepare Compiles one SQL statement, whose `run`, `get`, `all` and
+ *   `iterate` execute it.
+ * @property {function(string): BetterSqlite3Database} exec Runs SQL that returns no rows.
+ * @property {function(string): unknown} pragma Runs one PRAGMA and answers its result.
+ * @property {function(Function): Function} transaction Wraps a function so that each call runs in one
+ *   transaction.
+ * @property {function(string, object, Function): BetterSqlite3Database} function Registers a user-defined
+ *   SQL function.
+ * @property {function(): BetterSqlite3Database} close Closes the database.
+ */
+
+/**
+ * One file of an unzipper `Parse` stream: a readable stream of the file's
+ * bytes. unzipper ships no type declarations, so only the members used here
+ * are named. `autodrain` discards the bytes; its result is not used.
+ *
+ * @typedef {Readable & {path: string, autodrain: function(): void}} UnzipperEntry
+ */
+
 const DATABASE_SCHEMA = "carbon.sde.sqlite";
 const DATABASE_VERSION = 1;
 const DEFAULT_PAGE_SIZE = 100;
@@ -33,7 +57,7 @@ export class CjsToolSdeDatabase
      * Wraps a handle that is already open; `open`, `refresh` and `create` are
      * the ways to obtain one.
      *
-     * @param {object} database An open better-sqlite3 handle.
+     * @param {BetterSqlite3Database} database An open better-sqlite3 handle.
      * @param {string} filePath The database file, stored resolved.
      * @param {boolean} readOnly Whether imports are refused.
      */
@@ -664,7 +688,7 @@ export class CjsToolSdeDatabase
      * Registers the table, inserts one row per JSON Lines record keyed by its
      * `_key`, `_recordId`, `id` or line number, and stores the row count.
      *
-     * @param {Readable} entry One archive entry.
+     * @param {UnzipperEntry} entry One archive entry.
      * @param {string} tableName The table the entry holds.
      * @returns {Promise<number>} The rows inserted.
      * @throws {TypeError} When a record is not an object.
@@ -793,7 +817,7 @@ export class CjsToolSdeTable
     /**
      * Creates a SDE repository sde table from caller-supplied configuration.
      *
-     * @param {object} database An open better-sqlite3 handle.
+     * @param {BetterSqlite3Database} database An open better-sqlite3 handle.
      * @param {string} name The validated table name.
      */
     constructor(database, name)
