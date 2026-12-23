@@ -37,6 +37,9 @@
 
 import { Payload, ResolveName } from "../dogma/CjsToolDogma.js";
 
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("../localisation/CjsToolLocalisation.js").CjsToolLocalisation} CjsToolLocalisation */
+
 /** Tables this service reads. */
 export const INDUSTRY_TABLES = Object.freeze([ "types", "blueprints", "typeMaterials" ]);
 
@@ -61,7 +64,14 @@ export class CjsToolIndustry
 
     #localisation = null;
 
-    /** `localisation` names types on a source that carries no English of its own. */
+    /**
+     * `localisation` names types on a source that carries no English of its own.
+     *
+     * @param {CjsToolSdeSource} source The open exact-build SDE source to read.
+     * @param {object} [options={}] Optional collaborators.
+     * @param {CjsToolLocalisation|null} [options.localisation=null] English names by
+     *   identity for a source without English of its own.
+     */
     constructor(source, { localisation = null } = {})
     {
         this.#source = source;
@@ -69,7 +79,11 @@ export class CjsToolIndustry
         this.#localisation = localisation;
     }
 
-    /** Target, provider and the exact numeric build this answer came from. */
+    /**
+     * Target, provider and the exact numeric build this answer came from.
+     *
+     * @returns {{target: string, provider: string, build: string}} The source's identity.
+     */
     Identity()
     {
         return {
@@ -86,6 +100,13 @@ export class CjsToolIndustry
      * blueprint is not null: it answers with `blueprint: null` and says so in
      * `unsupportedSections`, because "cannot be built" is a real answer and
      * differs from "no such type".
+     *
+     * @param {number|string} typeID The type to join.
+     * @param {object} [options={}] Join options.
+     * @param {string|null} [options.language=null] Preferred language for names.
+     * @returns {Promise<object|null>} The identity, `type`, `blueprint`,
+     *   `reprocessedMaterials` and `unsupportedSections`; null when the type does
+     *   not exist.
      */
     async Type(typeID, options = {})
     {
@@ -112,7 +133,17 @@ export class CjsToolIndustry
         };
     }
 
-    /** The blueprint that produces this type, with its manufacturing recipe. */
+    /**
+     * The blueprint that produces this type, with its manufacturing recipe.
+     *
+     * @param {number} productTypeID The type the blueprint produces.
+     * @param {string|null} language Preferred language for names.
+     * @param {Array<{section: string, reason: string}>} unsupported Receives a
+     *   record for a missing blueprint or manufacturing activity.
+     * @returns {Promise<object|null>} The blueprint's `typeID`, `name`,
+     *   `maxProductionLimit`, `activities` and `manufacturing` recipe (null when it
+     *   has none); null when no blueprint produces the type.
+     */
     async #Blueprint(productTypeID, language, unsupported)
     {
         const index = await this.#ProductIndex();
@@ -153,7 +184,16 @@ export class CjsToolIndustry
         };
     }
 
-    /** What reprocessing this type yields. */
+    /**
+     * What reprocessing this type yields.
+     *
+     * @param {number} typeID The type being reprocessed.
+     * @param {string|null} language Preferred language for names.
+     * @param {Array<{section: string, reason: string}>} unsupported Receives a
+     *   record when the type has no material composition.
+     * @returns {Promise<Array<object>>} The named materials; empty when the type has
+     *   no `typeMaterials` row.
+     */
     async #Reprocessed(typeID, language, unsupported)
     {
         const row = await this.#Row("typeMaterials", typeID);
@@ -173,6 +213,14 @@ export class CjsToolIndustry
      *
      * Two key spellings because the SDE uses `typeID` in blueprint recipes
      * and `materialTypeID` in `typeMaterials`, for the same idea.
+     *
+     * An entry with no numeric type is skipped.
+     *
+     * @param {Array<object>|undefined} entries Entries carrying `typeID` or
+     *   `materialTypeID`, `quantity`, and for invention products `probability`.
+     * @param {string|null} language Preferred language for names.
+     * @returns {Promise<Array<{typeID: number, name: object|null, quantity: number|null, probability?: number}>>}
+     *   One named item per entry.
      */
     async #Items(entries, language)
     {
@@ -202,7 +250,15 @@ export class CjsToolIndustry
         return list;
     }
 
-    /** The skills an activity requires, at the level it requires them. */
+    /**
+     * The skills an activity requires, at the level it requires them.
+     *
+     * @param {Array<{typeID: number, level: number}>|undefined} entries The activity's
+     *   skill requirements.
+     * @param {string|null} language Preferred language for names.
+     * @returns {Promise<Array<{typeID: number, name: object|null, level: number|null}>>}
+     *   One named skill per entry with a numeric type.
+     */
     async #Skills(entries, language)
     {
         const list = [];
@@ -225,7 +281,12 @@ export class CjsToolIndustry
         return list;
     }
 
-    /** Product type to blueprint type, built once per open build. */
+    /**
+     * Product type to blueprint type, built once per open build.
+     *
+     * @returns {Promise<Map<number, number>>} Blueprint type ID by product type ID,
+     *   the lowest blueprint ID winning.
+     */
     async #ProductIndex()
     {
         if (this.#productIndex) return this.#productIndex;
@@ -274,7 +335,13 @@ export class CjsToolIndustry
         return index;
     }
 
-    /** One row's payload, or null. */
+    /**
+     * One row's payload, or null.
+     *
+     * @param {string} table The SDE table name.
+     * @param {number|string} id The record key.
+     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     */
     async #Row(table, id)
     {
         const record = await this.#source.Table(table).Get(String(id));
