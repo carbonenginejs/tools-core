@@ -405,7 +405,11 @@ function BuildProjectileGraphics(graphics)
     return projectiles;
 }
 
-/** Joins ammunition impact graphics to the projectile in the same authored folder. */
+/**
+ * Joins ammunition impact graphics to the projectile in the same authored folder.
+ *
+ * @throws {Error} When two projectiles share one resource folder.
+ */
 function AttachProjectileGraphics(ammunition, projectiles, groups)
 {
     const projectileByFolder = new Map();
@@ -867,7 +871,11 @@ function OptionalTextField(name, value)
     return text ? { [name]: text } : {};
 }
 
-/** Returns one optional finite numeric field without inventing a default. */
+/**
+ * Returns one optional finite numeric field without inventing a default.
+ *
+ * @throws {TypeError} When the value is given but is not a finite number.
+ */
 function OptionalNumberField(name, value)
 {
     if (value === undefined || value === null || value === "") return {};

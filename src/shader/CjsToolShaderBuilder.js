@@ -1224,6 +1224,8 @@ async function CopyOverlayFiles(overlay, destination)
  * `effect.webgl2` gives `webgl2`. If the output tree is ever renamed to say
  * which source tree it came from - `effect.dx11.webgpu` - the payload suffix
  * becomes `dx11.webgpu` with it, at no cost here.
+ *
+ * @throws {Error} When the target's output profile gives no usable suffix.
  */
 function translatedPayloadSuffix(shaderTarget)
 {

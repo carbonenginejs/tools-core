@@ -884,6 +884,8 @@ function RequireId(value, what)
  *
  * A store that stamps its own clock cannot record a harvest that was read from
  * a file, replayed, or backfilled, and it makes every test depend on wall time.
+ *
+ * @throws {TypeError} When the timestamp is empty.
  */
 function RequireTimestamp(value)
 {

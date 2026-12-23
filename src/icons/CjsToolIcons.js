@@ -172,7 +172,11 @@ export function NormalizeIconResourcePath(value)
     return resourcePath;
 }
 
-/** Normalizes one non-negative icon identifier. */
+/**
+ * Normalizes one non-negative icon identifier.
+ *
+ * @throws {TypeError} When the identifier is not a non-negative safe integer.
+ */
 function NormalizeIconID(value)
 {
     const iconID = Number(value);
