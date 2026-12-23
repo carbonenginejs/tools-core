@@ -29,8 +29,9 @@
  * useless, because anything it can serve is by definition never missing. A fill
  * overlay has to come from outside.
  *
- * The directory is laid out by logical path: `res/dx9/model/...` under the root
- * becomes `res:/dx9/model/...`.
+ * The directory is the res:/ root, laid out by logical path: `dx9/model/...`
+ * under it becomes `res:/dx9/model/...`. A folder named `res` inside it is a
+ * path segment like any other, so point --dir at the folder holding `dx9`.
  */
 
 import fs from "node:fs/promises";
@@ -44,7 +45,8 @@ const HELP = `Usage:
 Options:
   --name <name>       Overlay name, e.g. celestial-templates
   --mode <mode>       override (always wins) or fallback (only when missing)
-  --dir <directory>   Root laid out by logical path; res/... becomes res:/...
+  --dir <directory>   The res:/ root, laid out by logical path; dx9/... becomes
+                      res:/dx9/...
   --target <target>   Tool target (default: eve)
   --game <game>       Game label (default: Eve)
   --provider <id>     Provider id recorded for the payloads (default: ccp)
