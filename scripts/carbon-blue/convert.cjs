@@ -342,7 +342,9 @@ function scanFamilies(config, carbonRoot, families)
         warnings: [],
         enums: [],
         families: [],
-        classes: []
+        classes: [],
+        // Functions outside any class, by file: a port that makes one a static matches it here.
+        freeFunctions: []
     };
 
     const globalGeneratedNames = new Map();
@@ -351,7 +353,7 @@ function scanFamilies(config, carbonRoot, families)
     for (const family of families)
     {
         const familyRoot = path.resolve(carbonRoot, family.root);
-        const familyReport = scanFamily(config, carbonRoot, family, familyRoot, globalEnums);
+        const familyReport = scanFamily(config, carbonRoot, family, familyRoot, globalEnums, report.freeFunctions);
         report.families.push(familyReport);
         report.classes.push(...familyReport.classes);
         report.stalls.push(...familyReport.stalls);
@@ -412,7 +414,7 @@ function scanFamilies(config, carbonRoot, families)
     return report;
 }
 
-function scanFamily(config, carbonRoot, family, familyRoot, globalEnums)
+function scanFamily(config, carbonRoot, family, familyRoot, globalEnums, freeFunctions = [])
 {
     // `exclude` lists folders under the family root that are not part of it (test fixtures).
     const excluded = (family.exclude || []).map(folder => toPosix(path.join(familyRoot, folder)) + "/");
@@ -465,6 +467,8 @@ function scanFamily(config, carbonRoot, family, familyRoot, globalEnums)
                 registerEnumType(globalEnums, item, warnings, family.name);
             }
         }
+
+        if (ext === ".h" || ext === ".hpp" || ext === ".cpp") freeFunctions.push(...parseFreeFunctions(text, rel));
 
         // Exposure is read wherever Carbon writes it: every _Blue.cpp, a plain .cpp with its own block (TriVariable.cpp:18-22,
         // LogControl.cpp:17), and a template header that exposes under a class id (BlueDict.h:283, GetDictClsid: blue.Dict).
@@ -1015,6 +1019,117 @@ function normalizeHeaderClassMacros(text)
         .replace(/\b(class|struct)\s+[A-Z][A-Z0-9_]{3,}\s+(?=[A-Za-z_]\w*\s*(?:[:{]|final\b))/g, "$1 ")
         .replace(/\bBLUE(?:_BLUEIMPORT)?_CLASS(?:_ALLOW_DELAYED_DELETE)?\s*\(\s*([A-Za-z_]\w*)\s*\)/g, "class $1")
         .replace(/\bBLUE_INTERFACE(?:_EXPORT)?\s*\(\s*([A-Za-z_]\w*)\s*\)/g, "interface $1");
+}
+
+const FREE_FUNCTION_STOP = /^(return|else|new|delete|case|throw|goto|typedef|using|class|struct|enum|union|namespace|template|friend|public|private|protected|operator)$/;
+
+/**
+ * The functions a file declares or defines outside any class, struct or function body (a namespace, anonymous or
+ * not, is not a body), and the friend functions a class body defines: BlueStatistics.cpp:34-79's
+ * BlueTelemetryZoneCategory and its neighbours, SplineTunnelGroup.h:15-18's friend operator==. A method defined out of
+ * line (`Class::Name(`) is not one.
+ *
+ * @param {string} text The file's source.
+ * @param {string} source Its path under the Carbon root.
+ * @returns {Array<{name: string, source: string, line: number, kind: string}>} One entry per function.
+ */
+function parseFreeFunctions(text, source)
+{
+    const clean = blankDefineLines(stripCommentsOutsideStrings(text));
+    const found = [];
+    const stack = [];
+    let head = "";
+    let line = 1;
+    let statementLine = 1;
+
+    const consider = (statement, atLine, terminator) =>
+    {
+        const flat = statement.replace(/\s+/g, " ").trim();
+        const friend = /^friend\s/.test(flat);
+        const body = friend ? flat.replace(/^friend\s+/, "") : flat;
+        if (!friend && stack.some(kind => kind !== "namespace")) return;
+        if (/^#|^template\s*<[^>]*>\s*$/.test(body)) return;
+        const open = body.indexOf("(");
+        if (open === -1) return;
+        const close = findMatchingParen(body, open);
+        if (close === -1 || /\S/.test(body.slice(close + 1).replace(/\b(const|noexcept|override|final)\b/g, "").replace(/->.*$/, ""))) return;
+        let before = body.slice(0, open).trim().replace(/^template\s*<[^>]*>\s*/, "");
+        const operator = before.match(/\boperator\s*(\[\s*\]|[^\s\w()]+)$/);
+        const nameMatch = operator ? null : before.match(/([A-Za-z_]\w*)$/);
+        if (!operator && !nameMatch) return;
+        const name = operator ? `operator${operator[1].replace(/\s+/g, "")}` : nameMatch[1];
+        const returnType = before.slice(0, operator ? operator.index : nameMatch.index).trim();
+        if (!returnType || /[=("]|::$|~$/.test(returnType) || FREE_FUNCTION_STOP.test(returnType.split(/\s+/).pop())) return;
+        if (!operator && FREE_FUNCTION_STOP.test(name)) return;
+        const args = body.slice(open + 1, close);
+        if (terminator === ";" && /["']|^\s*-?\d/.test(args)) return;
+        found.push({ name, source, line: atLine, kind: terminator === "{" ? "definition" : "declaration" });
+    };
+
+    for (let k = 0; k < clean.length; k++)
+    {
+        const ch = clean[k];
+        if (ch === "\n") line++;
+        // A preprocessor line (#include, #if, #endif) is no part of a statement.
+        if (ch === "#" && !head.trim())
+        {
+            while (k + 1 < clean.length && clean[k + 1] !== "\n") k++;
+            continue;
+        }
+        if (ch === '"' || ch === "'")
+        {
+            const end = skipQuoted(clean, k);
+            for (let n = k; n < end; n++) if (clean[n] === "\n") line++;
+            head += clean.slice(k, end + 1);
+            k = end;
+            continue;
+        }
+        if (!head.trim()) statementLine = line;
+        if (ch === "{")
+        {
+            const kind = /\bnamespace\b[\s\w:]*$|\bextern\s+"C"\s*$/.test(head.trim()) ? "namespace" : "code";
+            if (kind === "code") consider(head, statementLine, "{");
+            stack.push(kind);
+            head = "";
+        }
+        else if (ch === "}")
+        {
+            stack.pop();
+            head = "";
+        }
+        else if (ch === ";")
+        {
+            consider(head, statementLine, ";");
+            head = "";
+        }
+        else if (ch === ":" && /^\s*(public|protected|private)\s*$/.test(head))
+        {
+            head = "";
+        }
+        else
+        {
+            head += ch;
+        }
+    }
+    return found;
+}
+
+/**
+ * The index of the quote that closes the string or character literal opening at `start`.
+ *
+ * @param {string} text Source text.
+ * @param {number} start Index of the opening quote.
+ * @returns {number} Index of the closing quote, or the text's last index.
+ */
+function skipQuoted(text, start)
+{
+    const quote = text[start];
+    for (let k = start + 1; k < text.length; k++)
+    {
+        if (text[k] === "\\") k++;
+        else if (text[k] === quote) return k;
+    }
+    return text.length - 1;
 }
 
 function parseCppFile(text, source)
@@ -1944,6 +2059,32 @@ function maskRanges(text, ranges)
  * @param {string} line One trimmed source line, ending in `}`.
  * @returns {number} The index of the body's `{`, or -1.
  */
+/**
+ * Splits a line after each inline body that closes mid-line when another declaration follows it. Anything else comes
+ * back whole.
+ *
+ * @param {string} line One source line.
+ * @returns {string[]} The declarations on it, in order.
+ */
+function splitInlineDeclarations(line)
+{
+    const parts = [];
+    let depth = 0, from = 0;
+    for (let k = 0; k < line.length; k++)
+    {
+        if (line[k] === "{") depth++;
+        else if (line[k] === "}" && depth > 0 && --depth === 0)
+        {
+            const rest = line.slice(k + 1).replace(/^\s*;/, "");
+            if (!rest.includes("(") || !line.slice(from, k).includes("(")) continue;
+            parts.push(line.slice(from, k + 1));
+            from = line.length - rest.length;
+        }
+    }
+    parts.push(line.slice(from));
+    return parts;
+}
+
 function sameLineBodyStart(line)
 {
     const open = line.indexOf("(");
@@ -1966,10 +2107,28 @@ function parseMethodDeclarations(body, source, baseLine = 1, className = null)
     // exactly as field parsing does, retaining newlines for source locations.
     const nested = extractNestedStructFields(body, source, baseLine);
     const methods = [];
-    const lines = maskRanges(body, nested.ranges).split(/\r?\n/);
+    // Two inline methods can share a line (ITriEffectParameter.h:30, `OnAddedToMaterial( ... ){} virtual void
+    // OnRemovedFromMaterial( ... ){}`): each is read as a line of its own, at the same line number.
+    const lines = [];
+    const lineNumbers = [];
+    for (const [number, raw] of maskRanges(body, nested.ranges).split(/\r?\n/).entries())
+    {
+        for (const part of splitInlineDeclarations(raw))
+        {
+            lines.push(part);
+            lineNumbers.push(number);
+        }
+    }
 
+    // A STATEMENT IN AN INLINE BODY IS NOT A DECLARATION. Only lines at the class body's own level are read: a body's
+    // `values.push_back( x );`, `CCP_ASSERT( p );` and `CcpAutoMutex lock( s_mutex );` (BlueDict.h, BlueStructureList.h)
+    // used to be recorded as methods of the class.
+    let depth = 0;
     for (let i = 0; i < lines.length; i++)
     {
+        const startDepth = depth;
+        depth += braceDelta(lines[i]);
+        if (startDepth > 0) continue;
         let line = lines[i].trim();
         if (!line || !line.includes("(")) continue;
         if (/^(if|for|while|switch|return)\b/.test(line)) continue;
@@ -1996,6 +2155,7 @@ function parseMethodDeclarations(body, source, baseLine = 1, className = null)
             }
             if (parenBalance(merged) === 0)
             {
+                for (let k = i + 1; k <= j; k++) depth += braceDelta(lines[k]);
                 line = merged;
                 last = j;
                 joined = true;
@@ -2027,7 +2187,8 @@ function parseMethodDeclarations(body, source, baseLine = 1, className = null)
         // (Tr2DebugColor( uint32_t color ) / :m_color( color ), ..., ITr2DebugRenderer2.h:58-64).
         const ownName = line.slice(0, line.indexOf("(")).trim();
         const constructor = className !== null && (ownName === className || ownName === `~${className}`);
-        const inlineBody = line.endsWith("{") || next.startsWith("{") || sameLineBody !== -1 || (constructor && next.startsWith(":"));
+        const inlineBody = line.endsWith("{") || next.startsWith("{") || sameLineBody !== -1
+            || (constructor && (next.startsWith(":") || /\)\s*:$/.test(line)));
 
         if (!line.endsWith(";") && !inlineBody) continue;
 
@@ -2043,7 +2204,7 @@ function parseMethodDeclarations(body, source, baseLine = 1, className = null)
             if (!constructor && !/\s/.test(ownName)) continue;
         }
 
-        const signature = (sameLineBody === -1 ? line : line.slice(0, sameLineBody)).replace(/\{$/, "").replace(/;$/, "").trim();
+        const signature = (sameLineBody === -1 ? line : line.slice(0, sameLineBody)).replace(/\{$/, "").replace(/;$/, "").replace(/:$/, "").trim();
         const open = signature.indexOf("(");
         const close = findMatchingParen(signature, open);
         if (open === -1 || close === -1) continue;
@@ -2108,12 +2269,31 @@ function parseMethodDeclarations(body, source, baseLine = 1, className = null)
             virtual,
             pureVirtual,
             source,
-            line: baseLine + i,
+            line: baseLine + lineNumbers[i],
             kind: "declaration"
         });
     }
 
     return methods;
+}
+
+/**
+ * How many more braces a line opens than it closes, outside string and character literals.
+ *
+ * @param {string} text One source line.
+ * @returns {number} Opened less closed.
+ */
+function braceDelta(text)
+{
+    let delta = 0;
+    for (let k = 0; k < text.length; k++)
+    {
+        const ch = text[k];
+        if (ch === '"' || ch === "'") k = skipQuoted(text, k);
+        else if (ch === "{") delta++;
+        else if (ch === "}") delta--;
+    }
+    return delta;
 }
 
 function parenBalance(text)
@@ -4176,6 +4356,7 @@ module.exports = {
     DEFAULT_CONFIG,
     DEFAULT_CLASS_REPORT,
     __test: {
+        parseFreeFunctions,
         expandLocalClassMacros,
         parseHeaderFile,
         parseBlueFile,

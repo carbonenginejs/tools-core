@@ -80,6 +80,76 @@ test("inline methods are declared: a body on its own line, one right after an ac
     assert.deepEqual(methods("BlackWriter"), [ "GetStrings", "GetStateValue", "BlackWriter" ]);
 });
 
+test("only class-level lines are declarations: two inline methods on one line, never a statement in a body", () =>
+{
+    // Modeled on ITriEffectParameter.h:28-31, IEveShadowCaster.h:107-115 and BlueDict.h:65-76.
+    const parsed = scanner.__test.parseHeaderFile(`
+        BLUE_INTERFACE( ITriEffectResourceParameter ) :
+            public ITriEffectParameter{
+                virtual void OnAddedToMaterial( Tr2Material * material ){} virtual void OnRemovedFromMaterial( Tr2Material * material ){}
+            };
+        class TriShadowFrustum : public IEveShadowFrustum
+        {
+        public:
+            TriShadowFrustum( const TriFrustum& shadow ) :
+                m_shadow( shadow )
+            {
+            }
+            void clear()
+            {
+                CcpAutoMutex lock( s_mutex );
+                m_entries.push_back( p );
+                CCP_ASSERT( m_entries.empty() );
+            }
+        };
+    `, "IEveShadowCaster.h");
+    const methods = name => parsed.classes.find(item => item.name === name).methods.map(item => item.name);
+    assert.deepEqual(methods("ITriEffectResourceParameter"), [ "OnAddedToMaterial", "OnRemovedFromMaterial" ]);
+    assert.deepEqual(methods("TriShadowFrustum"), [ "TriShadowFrustum", "clear" ]);
+});
+
+test("free functions are read by file: namespace scope and friends, not methods defined out of line", () =>
+{
+    // Modeled on BlueStatistics.cpp:34-79, Tr2BoneMatrixCurve.cpp:17-20 and SplineTunnelGroup.h:15-18.
+    const found = scanner.__test.parseFreeFunctions(`
+#include "StdAfx.h"
+namespace
+{
+CcpMutex s_pythonZonesMutex( "BlueStatistics", "s_pythonZones" );
+}
+
+const CcpTelemetryCategory& BlueTelemetryZoneCategory()
+{
+    return s_category;
+}
+
+static bool CompareKeys( IRoot* context, Tr2MatrixKey* a, Tr2MatrixKey* b )
+{
+    return a->m_time < b->m_time;
+}
+
+struct SplineTunnelPoint
+{
+    friend bool operator==( const SplineTunnelPoint& a, const SplineTunnelPoint& b ) { return a.t == b.t; }
+    void Member();
+};
+
+void Owner::Method( int a )
+{
+    if( a ) { Call( a ); }
+}
+
+Owner::~Owner()
+{
+}
+`, "BlueStatistics.cpp");
+    assert.deepEqual(found.map(item => [ item.name, item.line, item.kind ]), [
+        [ "BlueTelemetryZoneCategory", 8, "definition" ],
+        [ "CompareKeys", 13, "definition" ],
+        [ "operator==", 20, "definition" ]
+    ]);
+});
+
 test("a template's EXPOSURE_BEGIN_IMP block is the class its class id names", () =>
 {
     // Modeled on BlueDict.h:283-326: the template exposes under GetDictClsid(), which is blue.Dict.
