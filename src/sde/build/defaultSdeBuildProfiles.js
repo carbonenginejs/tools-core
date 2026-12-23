@@ -1,23 +1,3 @@
-// The per-table FSD schemas are optional. A runtime without them (they are
-// quarantined pending provenance) leaves the client profiles registered but
-// readerless, so only a Serenity or Infinity build fails; the module
-// and every other SDE path still load. Only a missing module is tolerated.
-let FsdReaders = null;
-let fsdReadersUnavailable = null;
-
-try
-{
-    FsdReaders = await import("@carbonenginejs/runtime/resource/formats/fsd/64/readers");
-}
-catch (error)
-{
-    if (error?.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED" && error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
-    fsdReadersUnavailable = `FSD schemas unavailable in this runtime (${error.code})`;
-}
-
-/** Why the client profiles carry no FSD readers, or null when they do. */
-export const CJS_TOOL_SDE_FSD_READERS_UNAVAILABLE = fsdReadersUnavailable;
-
 import { CJS_TOOL_SDE_CLIENT_SOURCES } from "./defaultClientSdeSources.js";
 import { CJS_TOOL_SDE_TABLE_PROJECTIONS } from "./tableProjections.js";
 import { ProjectGraphicMaterialSets } from "./projectGraphicMaterialSets.js";
@@ -31,14 +11,17 @@ import { BuildTypeExtras } from "./buildTypeExtras.js";
  * The records are intentionally separate even while their current mappings
  * match. A target can change one reader or projection without changing the
  * other, and sharing provider metadata never merges their output identities.
+ * The runtime publishes no per-table FSD readers for these client tables, so
+ * the built-in profiles register readerless and only their builds fail.
  */
-export const DefaultSdeBuildProfileData = CreateDefaultSdeBuildProfileData(FsdReaders);
+export const DefaultSdeBuildProfileData = CreateDefaultSdeBuildProfileData(null);
 
 /**
  * Builds the client-generated profiles from a runtime FSD schema module.
  *
- * @param {object|null} R The runtime's `fsd/64/readers` module, or null when
- *   it is unavailable: the profiles then register without readers.
+ * @param {object|null} R A module holding the per-table FSD reader classes
+ *   (`CjsFsd64SchemaTypes` ...), or null: the profiles then register without
+ *   readers.
  * @returns {ReadonlyArray<object>} Serenity and Infinity profile data.
  */
 export function CreateDefaultSdeBuildProfileData(R)

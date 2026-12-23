@@ -14,7 +14,6 @@ export {
     findClientSdeSource,
 } from "./defaultClientSdeSources.js";
 export {
-    CJS_TOOL_SDE_FSD_READERS_UNAVAILABLE,
     CreateDefaultSdeBuildProfileData,
     DefaultSdeBuildProfileData,
 } from "./defaultSdeBuildProfiles.js";

@@ -27,8 +27,8 @@ function CreateProfile(target, value)
 
 test("built-in Serenity and Infinity profiles share metadata but not identity", () =>
 {
-    // The runtime no longer ships the per-table schemas, so supply a stand-in
-    // module: every schema name resolves to its own empty class.
+    // The runtime ships no per-table schemas, so supply a stand-in module:
+    // every schema name resolves to its own empty class.
     const schemas = new Proxy({}, { get: () => class {} });
     const profiles = new CjsToolSdeBuildProfileRegistry(CreateDefaultSdeBuildProfileData(schemas));
     const serenity = profiles.Get("serenity");
@@ -41,10 +41,10 @@ test("built-in Serenity and Infinity profiles share metadata but not identity", 
     assert.notEqual(serenity.GetReader("types"), infinity.GetReader("types"));
 });
 
-test("without the runtime FSD schemas the client profiles register readerless", () =>
+test("without FSD schemas the client profiles register readerless", () =>
 {
-    // A runtime that has quarantined the per-table schemas must not take the
-    // SDE module down: the profiles still register, only their builds fail.
+    // The built-in profiles have no per-table schemas: they still register,
+    // and only their builds fail.
     const profiles = new CjsToolSdeBuildProfileRegistry(CreateDefaultSdeBuildProfileData(null));
 
     for (const target of [ "serenity", "infinity" ])
