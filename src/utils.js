@@ -1,6 +1,13 @@
 import { NextCheckDelay } from "./build/CjsToolBuildSchedule.js";
 
 /**
+ * A value JSON can represent: null, a boolean, a number, a string, or an array
+ * or object of such values.
+ *
+ * @typedef {null|boolean|number|string|JsonValue[]|Object<string, JsonValue>} JsonValue
+ */
+
+/**
  * Reports whether a value is represented solely by decimal build digits once
  * converted to a string and trimmed.
  *
@@ -58,7 +65,7 @@ export function normalizeExactBuildNumber(value, options = {})
 /**
  * Requires a non-null, non-array object and returns it unchanged.
  *
- * @param {*} value Value to check.
+ * @param {unknown} value Value to check.
  * @param {string} label Name of the value, used in the error message.
  * @returns {object} The value.
  * @throws {TypeError} When the value is not a non-null, non-array object.
@@ -76,7 +83,7 @@ export function requireObject(value, label)
 /**
  * Normalizes absent and empty values to null while stringifying supplied values.
  *
- * @param {*} value Value to normalize.
+ * @param {unknown} value Value to normalize.
  * @returns {?string} Null for undefined, null or the empty string; otherwise the value as a string.
  */
 export function optionalString(value)
@@ -173,8 +180,8 @@ export function getEveLatestBuildCacheTTL(value = Date.now())
  * recursing through arrays and objects; `IDs` becomes `ids` and digit runs
  * are split off with underscores.
  *
- * @param {*} value JSON value; primitives are returned unchanged.
- * @returns {*} A new tree with snake_case keys.
+ * @param {JsonValue} value JSON value; primitives are returned unchanged.
+ * @returns {JsonValue} A new tree with snake_case keys.
  * @throws {Error} When two keys of one object convert to the same snake_case key.
  */
 export function toSnakeCaseValue(value)
