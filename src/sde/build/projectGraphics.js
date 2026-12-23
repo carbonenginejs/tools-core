@@ -40,6 +40,7 @@ function IsAbsent(value)
  *
  * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by graphic identifier.
  * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by graphic identifier.
+ * @throws {TypeError} When the records are not an object.
  */
 export function ProjectGraphics(records)
 {

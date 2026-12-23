@@ -389,6 +389,8 @@ function RewriteKeys(value, spec)
  *   spec that declares labels.
  * @param {string} [options.language] Language key, defaulting to English.
  * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by record identity.
+ * @throws {TypeError} When the records or the spec are not objects, or the spec
+ *   declares labels and no localisation table with `Get` is given.
  */
 export function ProjectRecords(records, spec, options = {})
 {

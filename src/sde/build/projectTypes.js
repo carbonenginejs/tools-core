@@ -53,19 +53,6 @@ const IDENTIFIER_FIELDS = new Set([
 const OMIT_WHEN_ZERO = new Set([ "basePrice", "capacity", "mass", "radius", "volume" ]);
 
 /**
- * Resolves one label into the export's per-language object.
- *
- * The label table carries trailing whitespace on a small number of entries -
- * fifteen of 52,863 English names at build 3466501 - and the official export
- * trims it. The client data is not wrong and neither is the reader; trimming
- * belongs here, at the point where the export's shape is being reproduced.
- *
- * @param {object} localization Anything exposing `Get(labelId)`.
- * @param {number|null|undefined} labelId Label identifier.
- * @param {string} language Language key.
- * @returns {object|undefined} Per-language object, or undefined when unresolved.
- */
-/**
  * Normalises label text the way CCP's exporter does.
  *
  * The client stores CRLF and carries trailing whitespace on a handful of
@@ -91,11 +78,13 @@ export function NormalizeLabelText(text)
 }
 
 /**
- * Resolves and normalises one label.
+ * Resolves and normalises one label into the export's per-language object.
  *
  * Prefers the table's own `GetNormalized` when it offers one, so a table that
  * owns the rule stays the single definition of it; the local fallback exists
- * because the table is injected and only `Get` is required of it.
+ * because the table is injected and only `Get` is required of it. The client
+ * data is not wrong and neither is the reader: normalising belongs here, at
+ * the point where the export's shape is being reproduced.
  *
  * @param {object} localization Localisation table.
  * @param {number|null|undefined} labelId Label identifier.

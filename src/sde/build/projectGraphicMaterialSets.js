@@ -64,6 +64,7 @@ function ProjectColor(color)
  *
  * @param {Object<string, Object<string, JsonValue>>} records Decoded records keyed by material-set identifier.
  * @returns {Object<string, Object<string, JsonValue>>} Export-shaped rows keyed by material-set identifier.
+ * @throws {TypeError} When the records are not an object.
  */
 export function ProjectGraphicMaterialSets(records)
 {

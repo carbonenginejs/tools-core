@@ -60,8 +60,12 @@ export class CjsToolSdeLocalization
     #primary = null;
 
     /**
+     * Presents language tables as one, the first as primary, and lists their
+     * language keys on `languages`.
+     *
      * @param {Array<[string, object]>} tables language key and its table, in
      *   priority order; the first is primary.
+     * @throws {TypeError} When no table is given.
      */
     constructor(tables)
     {

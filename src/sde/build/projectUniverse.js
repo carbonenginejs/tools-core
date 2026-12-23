@@ -177,6 +177,7 @@ function Assign(row, key, value)
   * @param {string} [options.language] Language key.
   * @returns {CjsToolSdeUniverseTables} The six tables, plus the solar-system columns this container
   *   supplies that the `systems` container does not.
+  * @throws {TypeError} When the solar-system content is not an object.
   */
 export function ProjectUniverse(systems, options = {})
 {

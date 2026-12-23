@@ -9,7 +9,7 @@ export class CjsToolSdeTables
     #tables = null;
 
     /**
-     * Creates a SDE build sde tables from caller-supplied configuration.
+     * Starts an empty table set for one build, named by a profile.
      *
      * @param {CjsToolSdeBuildProfile} profile The profile naming the tables.
      * @param {object} [options={}] Assembly options.

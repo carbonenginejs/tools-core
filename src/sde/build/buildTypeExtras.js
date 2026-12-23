@@ -43,6 +43,10 @@
  */
 
 /**
+ * Builds the `typeExtras` derivation: each type's manufacturing corporations,
+ * and its show-info quote and attribution resolved to text, for every type that
+ * carries any of them.
+ *
  * @param {Object<string, Object<string, JsonValue>>} types Decoded `types.fsdbinary` records, keyed by type.
  * @param {object} localization Anything exposing `Get(labelId)`; a
  *   `CjsFsdLocalization` is the usual one.
@@ -51,6 +55,8 @@
  *   default. It names the key in the published object, not the table that was
  *   loaded - the caller chose that when it read the bytes.
  * @returns {CjsToolTypeExtras} `{ types }`, holding only the types that carry something.
+ * @throws {TypeError} When the records are not an object or the localisation
+ *   table has no `Get`.
  */
 export function BuildTypeExtras(types, localization, options = {})
 {
