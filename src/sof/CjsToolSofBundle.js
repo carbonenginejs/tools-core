@@ -24,7 +24,15 @@ export class CjsToolSofBundle
 
     #writeFile = null;
 
-    /** Binds SOF bundle output to an injected writer and the runtime DDS decoder. */
+    /**
+     * Binds SOF bundle output to an injected writer and the runtime DDS decoder.
+     *
+     * @param {object} [options={}] Bundle services.
+     * @param {CjsDdsFormat} [options.dds=new CjsDdsFormat()] DDS decoder with `Inspect` and `Read`.
+     * @param {function(string, Buffer): (void|Promise<void>)} options.writeFile Writes one file's bytes at a path
+     *   relative to the bundle.
+     * @throws {TypeError} When `writeFile` is not a function.
+     */
     constructor({ dds = new CjsDdsFormat(), writeFile } = {})
     {
         if (typeof writeFile !== "function")
@@ -103,6 +111,14 @@ export class CjsToolSofBundle
     /**
      * Fetches and writes one referenced resource, recording misses and
      * preserving undecodable textures raw.
+     *
+     * @param {object} source Composed exact-build index source; its `Fetch` gives the bytes.
+     * @param {string} logicalPath The resource's `res:` path.
+     * @param {string} directory Bundle folder the file goes under: `geometry` or `textures`.
+     * @param {boolean} convert Decode a DDS payload to PNG.
+     * @param {Array<{logicalPath: string, reason: string}>} missing Receives one entry per resource that could not
+     *   be fetched or decoded.
+     * @returns {Promise<string|null>} The bundle-relative path written, or null when the fetch failed.
      */
     async #WriteResource(source, logicalPath, directory, convert, missing)
     {
@@ -151,6 +167,9 @@ export class CjsToolSofBundle
     /**
      * Decodes DDS pixels, restores two-channel normal Z values, and encodes a
      * PNG.
+     *
+     * @param {ArrayBuffer} bytes The DDS file's bytes.
+     * @returns {Buffer} The PNG file's bytes.
      */
     #ConvertTexture(bytes)
     {
@@ -214,7 +233,12 @@ function ToRelativePath(logicalPath)
     return relative;
 }
 
-/** Rebuilds the Z channel of a two-channel (BC5) tangent-space normal map. */
+/**
+ * Rebuilds the Z channel of a two-channel (BC5) tangent-space normal map.
+ *
+ * @param {Uint8Array} pixels 8-bit RGBA pixels; blue and alpha are rewritten in place.
+ * @returns {Uint8Array} The same pixels.
+ */
 export function RestoreNormalZ(pixels)
 {
     for (let offset = 0; offset < pixels.length; offset += 4)
@@ -230,7 +254,15 @@ export function RestoreNormalZ(pixels)
     return pixels;
 }
 
-/** Encodes 8-bit RGBA pixels as a non-interlaced PNG. */
+/**
+ * Encodes 8-bit RGBA pixels as a non-interlaced PNG.
+ *
+ * @param {Uint8Array} pixels At least `width * height * 4` bytes of RGBA, row by row.
+ * @param {number} width Image width in pixels.
+ * @param {number} height Image height in pixels.
+ * @returns {Buffer} The PNG file's bytes.
+ * @throws {TypeError} When a dimension is not a positive integer or `pixels` is too short.
+ */
 export function EncodePng(pixels, width, height)
 {
     if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)

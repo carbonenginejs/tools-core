@@ -39,6 +39,21 @@ export class CjsToolSofRepository
      * `loadObject(source, resPath)` returns the object a SOF file holds; by default Blue's resMan loads it under the
      * build's own protocol (`CjsToolBlueHost.loadObject`), since SOF takes objects, never bytes
      * (EveSOFDataMgr::LoadData from BeResMan->LoadObject, EveSOFDataMgr.cpp:592-610).
+     *
+     * @param {object} [options={}] Repository services and settings.
+     * @param {?import("../internal/CjsToolBuildCache.js").CjsToolBuildCache} [options.memory=null] Service build
+     *   cache that holds the opened catalogs; a plain Map keeping the newest `maximumCatalogs` when null.
+     * @param {function(object): Promise<EveSOF>} [options.createSof=CreateRuntimeSof] Creates the build's SOF from
+     *   `{ source, data, resFileIndex }` in full mode or `{ source, lazyData, resFileIndex }` in lazy mode.
+     * @param {string} [options.loadMode="lazy"] `"lazy"` grows each catalog as records are asked for; `"full"`
+     *   loads the whole `data.black`.
+     * @param {number} [options.maximumCatalogs=4] Most catalogs kept without `memory`; a positive integer.
+     * @param {function(): Promise<object>} [options.prepareDefaults=PrepareSofDefaults] Loads the graph-class
+     *   families before a default-expanded build.
+     * @param {function(object, string): Promise<object>} [options.loadObject=CjsToolBlueHost.loadObject] Returns
+     *   the object the SOF file at a `res:` path of a source holds.
+     * @throws {TypeError} When `createSof`, `loadObject` or `prepareDefaults` is not a function, `loadMode` is not
+     *   `"lazy"` or `"full"`, or `maximumCatalogs` is not a positive integer.
      */
     constructor({
         memory = null,
@@ -89,7 +104,14 @@ export class CjsToolSofRepository
         Object.freeze(this);
     }
 
-    /** Opens one exact composed source and decodes its SOF catalog once. */
+    /**
+     * Opens one exact composed source and decodes its SOF catalog once.
+     *
+     * @param {import("../indexing/CjsToolBlueHost.js").CjsToolBlueHostSource} source The exact-build index source.
+     * @returns {Promise<CjsToolSofCatalog>} The catalog, shared by every open of the same target and build; a
+     *   failed open is forgotten.
+     * @throws {TypeError} When `source` lacks `Match`, `Fetch` or an exact target/build identity.
+     */
     async OpenSource(source)
     {
         RequireSource(source);
@@ -124,6 +146,10 @@ export class CjsToolSofRepository
     /**
      * Coordinates SOF repository open source behavior against current immutable
      * source evidence.
+     *
+     * @param {import("../indexing/CjsToolBlueHost.js").CjsToolBlueHostSource} source The exact-build index source.
+     * @returns {Promise<CjsToolSofCatalog>} The catalog: the whole `data.black` in full mode, or one that grows as
+     *   records are asked for in lazy mode.
      */
     async #OpenSource(source)
     {
@@ -192,7 +218,25 @@ export class CjsToolSofCatalog
 
     #allPatterns = null;
 
-    /** Creates one SOF catalog from caller-supplied configuration. */
+    /**
+     * Creates one SOF catalog from caller-supplied configuration.
+     *
+     * @param {object} options Catalog inputs.
+     * @param {Object<string, {names: string[], set: Set<string>}>} [options.catalogNames=CreateCatalogNames([])] The
+     *   record file names the build's index holds, per catalog kind.
+     * @param {?import("@carbonenginejs/runtime/sof").CjsSofLibraryBuilder} [options.library=null] The SOF's
+     *   partial-catalog builder in lazy mode; null in full mode.
+     * @param {string} [options.loadMode="full"] `"lazy"` or `"full"`.
+     * @param {function(string): void} [options.onWarning=WriteWarning] Receives one line per skipped pattern file;
+     *   anything but a function writes to stderr.
+     * @param {function(): Promise<object>} [options.prepareDefaults=PrepareSofDefaults] Loads the graph-class
+     *   families before a default-expanded build.
+     * @param {import("../indexing/CjsToolBlueHost.js").CjsToolBlueHostSource} options.source The exact-build source;
+     *   its `target`, `game`, `provider`, `buildRef`, `build` and `client` become the catalog's identity.
+     * @param {EveSOF} options.sof The build's SOF.
+     * @throws {TypeError} When `sof` is not an EveSOF, `loadMode` is not `"lazy"` or `"full"`, or `prepareDefaults`
+     *   is not a function.
+     */
     constructor({
         catalogNames = CreateCatalogNames([]),
         library = null,
@@ -230,49 +274,85 @@ export class CjsToolSofCatalog
         Object.freeze(this);
     }
 
-    /** Returns normalized hull summaries in deterministic source order. */
+    /**
+     * Returns the hull names.
+     *
+     * @returns {string[]} The hull names: in the data's order in full mode, sorted and frozen in lazy mode.
+     */
     ListHulls()
     {
         return this.#List("hull");
     }
 
-    /** Returns normalized faction summaries in deterministic source order. */
+    /**
+     * Returns the faction names.
+     *
+     * @returns {string[]} The faction names: in the data's order in full mode, sorted and frozen in lazy mode.
+     */
     ListFactions()
     {
         return this.#List("faction");
     }
 
-    /** Returns normalized race summaries in deterministic source order. */
+    /**
+     * Returns the race names.
+     *
+     * @returns {string[]} The race names: in the data's order in full mode, sorted and frozen in lazy mode.
+     */
     ListRaces()
     {
         return this.#List("race");
     }
 
-    /** Returns normalized material summaries in deterministic source order. */
+    /**
+     * Returns the material names.
+     *
+     * @returns {string[]} The material names: in the data's order in full mode, sorted and frozen in lazy mode.
+     */
     ListMaterials()
     {
         return this.#List("material");
     }
 
-    /** Returns normalized layout summaries in deterministic source order. */
+    /**
+     * Returns the layout names.
+     *
+     * @returns {string[]} The layout names: in the data's order in full mode, sorted and frozen in lazy mode.
+     */
     ListLayouts()
     {
         return this.#List("layout");
     }
 
-    /** Returns normalized pattern summaries in deterministic source order. */
+    /**
+     * Returns the pattern names.
+     *
+     * @returns {string[]} The pattern names: in the data's order in full mode, sorted and frozen in lazy mode.
+     */
     ListPatterns()
     {
         return this.#List("pattern");
     }
 
-    /** Returns patterns applicable to one normalized hull selection. */
+    /**
+     * Returns patterns applicable to one normalized hull selection.
+     *
+     * @param {string} hull The hull's name; case and surrounding spaces are ignored.
+     * @returns {Promise<string[]|null>} The applicable pattern names, sorted, or null when the build has no such
+     *   hull.
+     */
     async ListHullPatterns(hull)
     {
         return this.ListHullPatternsAsync(hull);
     }
 
-    /** Loads one hull and every indexed pattern before listing applications. */
+    /**
+     * Loads one hull and every indexed pattern before listing applications.
+     *
+     * @param {string} hull The hull's name; case and surrounding spaces are ignored.
+     * @returns {Promise<string[]|null>} The applicable pattern names, sorted, or null when the build has no such
+     *   hull.
+     */
     async ListHullPatternsAsync(hull)
     {
         if (this.#library)
@@ -296,6 +376,9 @@ export class CjsToolSofCatalog
      * differently from its file name (patterns/cny_2025_triglavian.black holds
      * cny_2026_triglavian), so each file is fetched by PATH, which publishes it
      * under its own name, and a failure is reported and skipped.
+     *
+     * @returns {Promise<void>} Settles once every pattern file has loaded or been skipped; the same promise on
+     *   every call.
      */
     #LoadAllPatterns()
     {
@@ -316,73 +399,147 @@ export class CjsToolSofCatalog
         return this.#allPatterns;
     }
 
-    /** Returns one hull record by canonical SOF name. */
+    /**
+     * Returns one hull record by canonical SOF name.
+     *
+     * @param {string} name The hull's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The hull's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetHull(name)
     {
         return this.#GetNamedAsync("hull", name);
     }
 
-    /** Loads and returns one hull record by canonical SOF name. */
+    /**
+     * Loads and returns one hull record by canonical SOF name.
+     *
+     * @param {string} name The hull's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The hull's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetHullAsync(name)
     {
         return this.#GetNamedAsync("hull", name);
     }
 
-    /** Returns one faction record by canonical SOF name. */
+    /**
+     * Returns one faction record by canonical SOF name.
+     *
+     * @param {string} name The faction's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The faction's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetFaction(name)
     {
         return this.#GetNamedAsync("faction", name);
     }
 
-    /** Loads and returns one faction record by canonical SOF name. */
+    /**
+     * Loads and returns one faction record by canonical SOF name.
+     *
+     * @param {string} name The faction's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The faction's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetFactionAsync(name)
     {
         return this.#GetNamedAsync("faction", name);
     }
 
-    /** Returns one race record by canonical SOF name. */
+    /**
+     * Returns one race record by canonical SOF name.
+     *
+     * @param {string} name The race's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The race's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetRace(name)
     {
         return this.#GetNamedAsync("race", name);
     }
 
-    /** Loads and returns one race record by canonical SOF name. */
+    /**
+     * Loads and returns one race record by canonical SOF name.
+     *
+     * @param {string} name The race's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The race's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetRaceAsync(name)
     {
         return this.#GetNamedAsync("race", name);
     }
 
-    /** Returns one material record by canonical SOF name. */
+    /**
+     * Returns one material record by canonical SOF name.
+     *
+     * @param {string} name The material's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The material's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetMaterial(name)
     {
         return this.#GetNamedAsync("material", name);
     }
 
-    /** Loads and returns one material record by canonical SOF name. */
+    /**
+     * Loads and returns one material record by canonical SOF name.
+     *
+     * @param {string} name The material's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The material's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetMaterialAsync(name)
     {
         return this.#GetNamedAsync("material", name);
     }
 
-    /** Returns one layout record by canonical SOF name. */
+    /**
+     * Returns one layout record by canonical SOF name.
+     *
+     * @param {string} name The layout's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The layout's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetLayout(name)
     {
         return this.#GetNamedAsync("layout", name);
     }
 
-    /** Loads and returns one layout record by canonical SOF name. */
+    /**
+     * Loads and returns one layout record by canonical SOF name.
+     *
+     * @param {string} name The layout's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The layout's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode, which answers no record values.
+     */
     async GetLayoutAsync(name)
     {
         return this.#GetNamedAsync("layout", name);
     }
 
-    /** Returns one hull-specific pattern projection by canonical names. */
+    /**
+     * Returns one hull-specific pattern projection by canonical names.
+     *
+     * @param {string} pattern The pattern's name; case and surrounding spaces are ignored.
+     * @param {string} hull The hull's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The pattern's application for the hull as plain JSON values, or null when
+     *   the pattern, the hull or the application is missing.
+     */
     async GetPatternHull(pattern, hull)
     {
         return this.GetPatternHullAsync(pattern, hull);
     }
 
-    /** Loads the selected pattern and hull before returning their application. */
+    /**
+     * Loads the selected pattern and hull before returning their application.
+     *
+     * @param {string} pattern The pattern's name; case and surrounding spaces are ignored.
+     * @param {string} hull The hull's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The pattern's application for the hull as plain JSON values, or null when
+     *   the pattern, the hull or the application is missing.
+     */
     async GetPatternHullAsync(pattern, hull)
     {
         if (this.#library)
@@ -400,6 +557,13 @@ export class CjsToolSofCatalog
     /**
      * Parses one DNA string against the catalog without constructing runtime
      * objects.
+     *
+     * @param {string} dna The SOF DNA string.
+     * @returns {Promise<{buildable: boolean, valid: boolean, error: string|null}>} Whether the DNA resolves,
+     *   whether its content also validates, and the parse error, `"invalid-content"` when only validation failed,
+     *   or null.
+     * @throws {TypeError} When `dna` is empty, or, in lazy mode, lacks a hull, faction or race or has a malformed
+     *   command.
      */
     async InspectDna(dna)
     {
@@ -410,6 +574,13 @@ export class CjsToolSofCatalog
      * Loads essential root records and the optional layout closure. Runtime
      * reports failed layout resources at their own paths and retains siblings;
      * only essential failures reject inspection and become whole-DNA errors.
+     *
+     * @param {string} dna The SOF DNA string.
+     * @returns {Promise<{buildable: boolean, valid: boolean, error: string|null}>} Whether the DNA resolves,
+     *   whether its content also validates, and the parse error, `"invalid-content"` when only validation failed,
+     *   or null.
+     * @throws {TypeError} When `dna` is empty, or, in lazy mode, lacks a hull, faction or race or has a malformed
+     *   command.
      */
     async InspectDnaAsync(dna)
     {
@@ -437,13 +608,29 @@ export class CjsToolSofCatalog
         return this.#sof.InspectDna(value);
     }
 
-    /** Reports the visibility groups one DNA authors, declares, and resolves. */
+    /**
+     * Reports the visibility groups one DNA authors, declares, and resolves.
+     *
+     * @param {string} dna The SOF DNA string.
+     * @returns {Promise<object|null>} The DNA's groups as `EveSOF.GetDnaVisibilityGroups` reports them, or null
+     *   when the DNA is not buildable and valid.
+     * @throws {TypeError} When `dna` is empty, or, in lazy mode, lacks a hull, faction or race or has a malformed
+     *   command.
+     */
     async GetDnaVisibilityGroups(dna)
     {
         return this.GetDnaVisibilityGroupsAsync(dna);
     }
 
-    /** Loads one DNA's catalog closure before reporting visibility groups. */
+    /**
+     * Loads one DNA's catalog closure before reporting visibility groups.
+     *
+     * @param {string} dna The SOF DNA string.
+     * @returns {Promise<object|null>} The DNA's groups as `EveSOF.GetDnaVisibilityGroups` reports them, or null
+     *   when the DNA is not buildable and valid.
+     * @throws {TypeError} When `dna` is empty, or, in lazy mode, lacks a hull, faction or race or has a malformed
+     *   command.
+     */
     async GetDnaVisibilityGroupsAsync(dna)
     {
         const inspection = await this.InspectDnaAsync(dna);
@@ -459,6 +646,11 @@ export class CjsToolSofCatalog
      * documents loads the graph classes, to read them (`CjsToolBuildSof`). A consumer that wants objects builds
      * them from the answer with the SOF's `BuildObjectFromValues(values)`, which needs every class the values name
      * registered.
+     *
+     * @param {string} dna The SOF DNA string.
+     * @param {object} [options={}] Build options, as `EveSOF.BuildValuesFromDNA` takes them.
+     * @returns {Promise<object|null>} The model-values root, or null when the DNA builds nothing.
+     * @throws {TypeError} When `dna` is empty, or the SOF answers anything but a plain object or null.
      */
     async BuildValuesAsync(dna, options = {})
     {
@@ -483,6 +675,13 @@ export class CjsToolSofCatalog
     /**
      * Builds sparse SOF values and overlays the registered Trinity/audio class
      * defaults by constructing without Initialize and writing all exposed values.
+     *
+     * @param {string} dna The SOF DNA string.
+     * @param {object} [options={}] Build options, as `BuildValuesAsync` takes them; `populateDefaults` is always
+     *   true.
+     * @returns {Promise<object|null>} The model-values root with class defaults written, or null when the DNA
+     *   builds nothing.
+     * @throws {TypeError} When `dna` is empty, or the SOF answers anything but a plain object or null.
      */
     async BuildExpandedValuesAsync(dna, options = {})
     {
@@ -493,7 +692,14 @@ export class CjsToolSofCatalog
         });
     }
 
-    /** Returns sorted names from the immutable source index plus loaded values. */
+    /**
+     * Returns the names of one catalog kind: the data manager's in full mode, and in lazy mode the source index's
+     *   names with the loaded ones, sorted.
+     *
+     * @param {string} kind A catalog kind: hull, faction, race, material, layout or pattern.
+     * @returns {string[]} The names: the data manager's list in full mode; with the index's names, sorted and
+     *   frozen, in lazy mode.
+     */
     #List(kind)
     {
         const config = CATALOGS[kind];
@@ -506,7 +712,14 @@ export class CjsToolSofCatalog
         ])].sort((left, right) => left.localeCompare(right)));
     }
 
-    /** Loads one indexed named record when it is not already present. */
+    /**
+     * Loads one indexed named record when it is not already present.
+     *
+     * @param {string} kind A catalog kind: hull, faction, race, material, layout or pattern.
+     * @param {string} name The record's name; case and surrounding spaces are ignored.
+     * @returns {Promise<boolean>} True when the record is already loaded or its indexed file has been fetched;
+     *   false when neither the manager nor the index has the name.
+     */
     async #EnsureNamed(kind, name)
     {
         const config = CATALOGS[kind];
@@ -524,6 +737,9 @@ export class CjsToolSofCatalog
      * Loads one pattern by its Carbon key, the object's own name. A name that
      * is also a file name is fetched by path; a name no file carries (the
      * object inside a differently named file) needs every pattern loaded.
+     *
+     * @param {string} name The pattern's name, trimmed and lowercased.
+     * @returns {Promise<boolean>} Whether a pattern of that name is loaded afterwards.
      */
     async #EnsurePattern(name)
     {
@@ -549,6 +765,11 @@ export class CjsToolSofCatalog
     /**
      * One named record's values: the SOF library's Fetch<Kind>, a detached copy with `_type` on every object and
      * JavaScript member keys, or null. Full mode has no library, so it has no record values to answer.
+     *
+     * @param {string} kind A catalog kind: hull, faction, race, material, layout or pattern.
+     * @param {string} name The record's name; case and surrounding spaces are ignored.
+     * @returns {Promise<object|null>} The record's values, or null when the build has none by that name.
+     * @throws {Error} In full load mode.
      */
     async #GetNamedAsync(kind, name)
     {
@@ -557,7 +778,13 @@ export class CjsToolSofCatalog
         return this.#library[CATALOGS[kind].fetch](NormalizeCatalogName(name));
     }
 
-    /** Tests top-level DNA requests against the exact build's file catalog. */
+    /**
+     * Tests top-level DNA requests against the exact build's file catalog.
+     *
+     * @param {object} requirements The `hulls`, `faction`, `race`, `materials`, `patterns` and `layouts` one DNA
+     *   needs, as `CjsSofLibraryBuilder.ParseDnaRequirements` gives them.
+     * @returns {boolean} True when the index or the loaded manager holds every name.
+     */
     #HasDnaRequirements(requirements)
     {
         return requirements.hulls.every(name => this.#HasNamed("hull", name))
@@ -568,7 +795,13 @@ export class CjsToolSofCatalog
             && requirements.layouts.every(name => this.#HasNamed("layout", name));
     }
 
-    /** Tests one canonical name in the source index or loaded manager. */
+    /**
+     * Tests one canonical name in the source index or loaded manager.
+     *
+     * @param {string} kind A catalog kind: hull, faction, race, material, layout or pattern.
+     * @param {string} name The record's name; case and surrounding spaces are ignored.
+     * @returns {boolean} True when the index or the loaded manager holds the name.
+     */
     #HasNamed(kind, name)
     {
         const value = NormalizeCatalogName(name);
