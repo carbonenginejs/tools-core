@@ -191,6 +191,17 @@
       ]
     },
     {
+      "name": "core",
+      "root": "core",
+      "enabled": true,
+      "exclude": [
+        "tests",
+        "vendor",
+        "cmake",
+        "doc"
+      ]
+    },
+    {
       "name": "db",
       "root": "db",
       "enabled": true,
