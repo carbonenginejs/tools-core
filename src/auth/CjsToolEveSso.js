@@ -34,11 +34,18 @@ export class CjsToolEveSso
     #pending = new Map();
 
     /**
-     * @param {Object} options
-     * @param {String} options.clientId - from the EVE developers application
-     * @param {String} options.callback - must match the registered redirect exactly
-     * @param {Array<String>} [options.scopes]
-     * @param {Number} [options.pendingTtlMs] - how long an unfinished login lives
+     * Creates the SSO client for one registered public application.
+     *
+     * @param {object} [options={}] Client settings.
+     * @param {string} options.clientId - from the EVE developers application
+     * @param {string} options.callback - must match the registered redirect exactly
+     * @param {Array<string>} [options.scopes=[]] Scopes requested at login.
+     * @param {number} [options.pendingTtlMs=600000] - how long an unfinished login lives
+     * @param {typeof fetch} [options.fetch=fetchWithUserAgent] Fetch-compatible function.
+     * @param {number} [options.requestTimeoutMs=10000] Deadline for each token request, in milliseconds.
+     * @param {number} [options.maxResponseBytes=65536] Largest token response body accepted.
+     * @throws {TypeError} When `clientId` or `callback` is missing, `fetch` is not a function, or a limit is not a
+     *   positive integer.
      */
     constructor({
         clientId,
@@ -77,8 +84,8 @@ export class CjsToolEveSso
      * caller to put it in a cookie or a log, and nothing outside this object
      * needs it. The callback leg claims it by state.
      *
-     * @param {Number} now - epoch ms, passed in so expiry is testable
-     * @returns {{url: String, state: String}}
+     * @param {number} [now=Date.now()] - epoch ms, passed in so expiry is testable
+     * @returns {{url: string, state: string}} The authorize URL to open, and the state the callback returns.
      */
     BeginLogin(now = Date.now())
     {
@@ -117,8 +124,8 @@ export class CjsToolEveSso
      * Verifying it properly would mean fetching and rotating EVE's JWKS, which
      * buys nothing given the above.
      *
-     * @param {String} accessToken
-     * @returns {{characterId: Number, characterName: String, scopes: Array<String>}|null}
+     * @param {?string} accessToken EVE access token (a JWT).
+     * @returns {{characterId: number, characterName: ?string, scopes: Array<string>}|null}
      *   null when the token is not a JWT or carries no character
      */
     static describeToken(accessToken)
@@ -164,9 +171,10 @@ export class CjsToolEveSso
      * CSRF attempt takes here, and returning the verifier twice would let a
      * second code be spent against the first login.
      *
-     * @param {String} state
-     * @param {Number} now
-     * @returns {String} the code verifier
+     * @param {string} state State the callback returned.
+     * @param {number} [now=Date.now()] Current time, in epoch milliseconds; expired logins are dropped first.
+     * @returns {string} the code verifier
+     * @throws {TypeError} When no pending login has that state, or it has expired.
      */
     ClaimLogin(state, now = Date.now())
     {
@@ -189,8 +197,14 @@ export class CjsToolEveSso
 
     /**
      * Completes a login: claims the state, then exchanges the code.
-     * @param {Object} query - the callback's query parameters
-     * @returns {Promise<Object>} the raw token response
+     *
+     * @param {object} [query={}] - the callback's query parameters
+     * @param {string} query.code Authorization code.
+     * @param {string} query.state State the callback returned.
+     * @param {number} [now=Date.now()] Current time, in epoch milliseconds.
+     * @returns {Promise<object>} the raw token response
+     * @throws {TypeError} When the code is missing, or the state is unknown or expired.
+     * @throws {Error} When the token endpoint answers with an error.
      */
     async CompleteLogin({ code, state } = {}, now = Date.now())
     {
@@ -210,8 +224,11 @@ export class CjsToolEveSso
      * Exchanges a refresh token. EVE rotates refresh tokens, so the response's
      * refresh_token replaces the one sent - storing the old one strands the
      * session at the next refresh.
-     * @param {String} refreshToken
-     * @returns {Promise<Object>}
+     *
+     * @param {string} refreshToken Refresh token to exchange.
+     * @returns {Promise<object>} The raw token response, with the rotated `refresh_token`.
+     * @throws {TypeError} When the refresh token is missing.
+     * @throws {Error} When the token endpoint answers with an error.
      */
     async Refresh(refreshToken)
     {
@@ -224,7 +241,11 @@ export class CjsToolEveSso
         });
     }
 
-    /** Discards pending sign-in records whose callback deadline has elapsed. */
+    /**
+     * Discards pending sign-in records whose callback deadline has elapsed.
+     *
+     * @param {number} now Current time, in epoch milliseconds.
+     */
     #Sweep(now)
     {
         for (const [ key, value ] of this.#pending)
@@ -233,7 +254,11 @@ export class CjsToolEveSso
         }
     }
 
-    /** Pending logins awaiting their callback. Diagnostics only - never the values. */
+    /**
+     * Pending logins awaiting their callback. Diagnostics only - never the values.
+     *
+     * @returns {number} How many logins are pending.
+     */
     get pendingCount()
     {
         return this.#pending.size;
@@ -244,6 +269,10 @@ export class CjsToolEveSso
      * that hangs must not hang the service, and a response that grows must not
      * be buffered. An unbounded read here is worse than most - the caller is
      * usually a login the user is waiting on.
+     *
+     * @param {Object<string, string>} params Form parameters, including `grant_type`.
+     * @returns {Promise<object>} The decoded token response.
+     * @throws {Error} When the token endpoint answers with an error status.
      */
     async #TokenRequest(params)
     {

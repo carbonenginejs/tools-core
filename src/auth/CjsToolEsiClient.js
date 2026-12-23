@@ -3,6 +3,8 @@ import { CjsToolBoundedFetch } from "../internal/CjsToolBoundedFetch.js";
 import { ESI_COMPATIBILITY_DATE } from "./CjsToolEsiCompatibilityDate.js";
 import { fetchWithUserAgent } from "../internal/CjsToolUserAgent.js";
 
+/** @typedef {import("./CjsToolEveSso.js").CjsToolEveSso} CjsToolEveSso */
+
 const ESI_ROOT = "https://esi.evetech.net";
 
 /**
@@ -23,16 +25,24 @@ export class CjsToolEsiClient
     #refreshing = null;
 
     /**
-     * @param {Object} options
+     * Creates an authenticated ESI client over an SSO client and injected
+     * token custody.
+     *
+     * @param {object} [options={}] Client services and limits.
      * @param {CjsToolEveSso} options.sso - performs the refresh
-     * @param {Object} options.tokens - CjsToolTokenFile, or anything with Read/Write
-     * @param {String} [options.compatibilityDate] - REQUIRED by every ESI route,
+     * @param {object} options.tokens - CjsToolTokenFile, or anything with Read/Write
+     * @param {string} [options.compatibilityDate=ESI_COMPATIBILITY_DATE] - REQUIRED by every ESI route,
      *   and it must be a date that has already PASSED. It is a pin, not a
      *   version ceiling: ESI answers as the routes behaved on that date, so a
      *   far-future placeholder does not mean "newest" - it is rejected outright
      *   with `400 Compatibility date is in the future`, on every route, for
      *   every id. Move this deliberately, when the schema it pins has been
      *   re-read.
+     * @param {string} [options.root="https://esi.evetech.net"] ESI root URL; trailing slashes are dropped.
+     * @param {typeof fetch} [options.fetch=fetchWithUserAgent] Fetch-compatible function.
+     * @param {number} [options.requestTimeoutMs=20000] Deadline for each request, in milliseconds.
+     * @param {number} [options.maxResponseBytes=4194304] Largest response body accepted.
+     * @throws {TypeError} When `sso` cannot refresh, or `tokens` cannot be read.
      */
     constructor({
         sso,
@@ -71,8 +81,10 @@ export class CjsToolEsiClient
      * omitting it fails the call outright rather than degrading, so it is not a
      * caller's option.
      *
-     * @param {String} path - e.g. "/cosmetics/skinr/<id>"
-     * @returns {Promise<Object>}
+     * @param {string} path - e.g. "/cosmetics/skinr/<id>"
+     * @returns {Promise<*>} The decoded JSON response body.
+     * @throws {Error} When no one is signed in (`statusCode` 401), or ESI answers with an error; that error
+     *   carries `statusCode` 404 or 502 and the `upstreamStatus` ESI gave.
      */
     async Get(path)
     {
@@ -109,6 +121,10 @@ export class CjsToolEsiClient
     /**
      * Issues an authenticated, bounded ESI GET request without decoding its
      * response body.
+     *
+     * @param {string} path ESI path, appended to the root.
+     * @param {string} accessToken Bearer access token.
+     * @returns {Promise<Response>} The response, not yet read or status-checked.
      */
     #Send(path, accessToken)
     {
@@ -133,6 +149,11 @@ export class CjsToolEsiClient
      * rather than each spending the refresh token. EVE rotates it on use, so
      * parallel refreshes would invalidate each other and the last writer would
      * win by luck.
+     *
+     * @param {object} [options={}] Token options.
+     * @param {boolean} [options.force=false] Refresh even when the stored access token is still good.
+     * @returns {Promise<string>} A current access token.
+     * @throws {Error} When no refresh token is stored; the error carries `statusCode` 401.
      */
     async #AccessToken({ force = false } = {})
     {
@@ -164,6 +185,9 @@ export class CjsToolEsiClient
     /**
      * Exchanges a refresh token and atomically preserves identity fields while
      * storing rotated credentials.
+     *
+     * @param {string} refreshToken Refresh token to exchange.
+     * @returns {Promise<string>} The new access token.
      */
     async #Refresh(refreshToken)
     {

@@ -27,10 +27,14 @@ export class CjsToolTokenFile
     #mode = null;
 
     /**
-     * @param {Object} options
-     * @param {String} options.directory - custody root, normally the tools cache
-     * @param {String} [options.name] - one file per identity
-     * @param {Number} [options.mode] - POSIX mode; ignored by Windows
+     * Creates custody over one token file, `<directory>/<name>.json`. Characters
+     * other than letters, digits, `.`, `_` and `-` are dropped from the name.
+     *
+     * @param {object} [options={}] Custody settings.
+     * @param {string} options.directory - custody root, normally the tools cache
+     * @param {string} [options.name="esi"] - one file per identity
+     * @param {number} [options.mode=0o600] - POSIX mode; ignored by Windows
+     * @throws {TypeError} When `directory` is missing, or the name has no usable characters.
      */
     constructor({ directory, name = "esi", mode = 0o600 } = {})
     {
@@ -44,7 +48,11 @@ export class CjsToolTokenFile
         this.#mode = mode;
     }
 
-    /** The path this store writes. Useful in diagnostics; never the contents. */
+    /**
+     * The path this store writes. Useful in diagnostics; never the contents.
+     *
+     * @returns {string} Absolute path of the token file.
+     */
     get file()
     {
         return this.#file;
@@ -118,7 +126,9 @@ export class CjsToolTokenFile
      * A chmod after the fact leaves a window where the secret is on disk
      * world-readable.
      *
-     * @param {Object} record - must carry a refreshToken
+     * @param {object} record - must carry a refreshToken
+     * @returns {Promise<CjsToolTokenFile>} This store.
+     * @throws {TypeError} When the record has no non-empty `refreshToken`.
      */
     async Write(record)
     {
@@ -162,7 +172,11 @@ export class CjsToolTokenFile
         return this;
     }
 
-    /** Removes the stored record. A missing file is already the desired state. */
+    /**
+     * Removes the stored record. A missing file is already the desired state.
+     *
+     * @returns {Promise<CjsToolTokenFile>} This store.
+     */
     async Clear()
     {
         await fs.rm(this.#file, { force: true });
