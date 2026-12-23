@@ -40,6 +40,24 @@
  * commutative with itself.
  */
 
+/** @typedef {import("./CjsToolDogma.js").CjsToolDogmaModifier} CjsToolDogmaModifier */
+
+/**
+ * One trace entry `ApplyModifiers` writes for an applied modifier.
+ *
+ * @typedef {object} CjsToolDogmaApplied
+ * @property {number} attributeID The modified attribute.
+ * @property {string|null} attribute The modified attribute's code name, or null.
+ * @property {string} operation The operation's name.
+ * @property {number} amount The modifying value.
+ * @property {number} effectID The effect carrying the modifier.
+ * @property {string|null} effect The effect's name, or null.
+ * @property {number|null} sourceTypeID The skill whose effect it is, or null.
+ * @property {number|null} sourceLevel The skill's trained level, or null.
+ * @property {number} from The value before the modifier.
+ * @property {number} to The value after it.
+ */
+
 /**
  * The opcodes, keyed by the integer the data uses.
  *
@@ -113,10 +131,10 @@ export const KNOWN_MODIFIER_FUNCTIONS = Object.freeze([
  * trace.
  *
  * @param {number} baseValue The published value the modifiers start from.
- * @param {Array<object>} modifiers Modifiers for one attribute, each carrying
+ * @param {Array<CjsToolDogmaModifier>} modifiers Modifiers for one attribute, each carrying
  *   `operation` and `amount`, plus the `attributeID`, `attribute`, `effectID`,
  *   `effect`, `sourceTypeID` and `sourceLevel` the trace reports.
- * @returns {{value: number, applied: Array<object>}} The modified value, and
+ * @returns {{value: number, applied: Array<CjsToolDogmaApplied>}} The modified value, and
  *   one trace entry per applied modifier with its `from` and `to` values.
  */
 export function ApplyModifiers(baseValue, modifiers)

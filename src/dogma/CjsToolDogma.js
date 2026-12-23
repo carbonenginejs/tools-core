@@ -53,6 +53,96 @@ import {
 
 /** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
 /** @typedef {import("../localisation/CjsToolLocalisation.js").CjsToolLocalisation} CjsToolLocalisation */
+/** @typedef {import("../sde/CjsToolSdeDatabase.js").CjsToolSdeTableRecord} CjsToolSdeTableRecord */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+/** @typedef {import("./CjsToolDogmaOperations.js").CjsToolDogmaApplied} CjsToolDogmaApplied */
+
+/**
+ * A name read in one language, as `ReadName` answers it.
+ *
+ * @typedef {object} CjsToolNameText
+ * @property {string} text The name.
+ * @property {string|null} language The language of `text`; null for a plain-string name.
+ */
+
+/**
+ * A name as `ResolveName` answers it: the text, its language, and how it was
+ * arrived at.
+ *
+ * @typedef {object} CjsToolResolvedName
+ * @property {string} text The name.
+ * @property {string|null} language The language of `text`; null for a plain-string name.
+ * @property {string} source How the name was arrived at: `published`, or the `NAME_SOURCES` value of a
+ *   fallback name.
+ * @property {string|null} evidence What corroborates a fallback name; null for a published one.
+ * @property {string} [referenceBuild] The reference build a fallback name came from, when known.
+ * @property {CjsToolNameText|null} [local] The source's own name beside a fallback name, or null when it
+ *   has none.
+ */
+
+/**
+ * One entry of the attribute catalog, read from a `dogmaAttributes` row.
+ *
+ * @typedef {object} CjsToolDogmaAttribute
+ * @property {number} attributeID The attribute's key.
+ * @property {string|null} name The source's code name, or null.
+ * @property {number|null} unitID The attribute's unit, or null.
+ * @property {number|null} defaultValue The value a type without its own takes, or null.
+ * @property {boolean|null} highIsGood Whether a higher value is better, or null.
+ * @property {boolean|null} published Whether the attribute is published, or null.
+ */
+
+/**
+ * One modifier a trained skill applies to a requested attribute.
+ *
+ * @typedef {object} CjsToolDogmaModifier
+ * @property {number} attributeID The modified attribute.
+ * @property {string} attribute The modified attribute's code name.
+ * @property {number} amount The skill's resolved modifying value.
+ * @property {number} operation The dogma operation code, as published.
+ * @property {number} effectID The effect carrying the modifier.
+ * @property {string|null} effect The effect's name, or null.
+ * @property {number} sourceTypeID The skill's type.
+ * @property {number} sourceLevel The skill's trained level.
+ */
+
+/**
+ * A modifier aimed at a requested attribute that the evaluation cannot apply.
+ *
+ * @typedef {object} CjsToolDogmaUnsupportedEffect
+ * @property {number} effectID The effect carrying the modifier.
+ * @property {string|null} effect The effect's name, or null.
+ * @property {number} attributeID The attribute the modifier targets.
+ * @property {string} attribute The attribute's code name.
+ * @property {number} sourceTypeID The skill whose effect it is.
+ * @property {string|null} func The modifier function, or null.
+ * @property {string|null} domain The modifier domain, or null.
+ * @property {number|null} operation The dogma operation code, or null.
+ * @property {string} reason Why it cannot be applied: `unknown-modifier-function`,
+ *   `requires-fitted-items` or `unknown-operation`.
+ */
+
+/**
+ * What `CjsToolDogma.Evaluate` answers for one type.
+ *
+ * @typedef {object} CjsToolDogmaEvaluation
+ * @property {string} target The source's target.
+ * @property {string} provider The source's provider.
+ * @property {string} build The source's exact build.
+ * @property {number} typeID The evaluated type.
+ * @property {CjsToolResolvedName|null} name The type's name, or null when it has none.
+ * @property {number|null} groupID The type's group, or null.
+ * @property {{mode: string, skillCount: number, skillHash: string}} profile The profile, as
+ *   `CjsToolDogmaProfile.Describe` gives it.
+ * @property {Array<string>} sections The evaluated sections.
+ * @property {Object<string, number>} base Published values by attribute name.
+ * @property {Object<string, number>} effective Values after every applied modifier, by attribute name.
+ * @property {Array<CjsToolDogmaApplied>} applied One trace entry per applied modifier.
+ * @property {Array<CjsToolDogmaUnsupportedEffect>} unsupportedEffects The modifiers on requested
+ *   attributes that cannot be applied.
+ * @property {Array<{attribute: string, reason: string}>} unavailableAttributes Each requested attribute
+ *   with no value, and why: `attribute-not-in-export` or `no-published-value`.
+ */
 
 /**
  * Tables this service reads. All four exist on every target checked, and a
@@ -219,7 +309,7 @@ export class CjsToolDogma
      * @param {string|Array<string>} [options.sections] Keys of `DOGMA_SECTIONS`;
      *   `DEFAULT_SECTIONS` when absent.
      * @param {string|null} [options.language=null] Preferred language for the type's name.
-     * @returns {Promise<object|null>} The identity, type, profile description, sections,
+     * @returns {Promise<CjsToolDogmaEvaluation|null>} The identity, type, profile description, sections,
      *   `base` and `effective` values by attribute name, the `applied` trace,
      *   `unsupportedEffects` and `unavailableAttributes`; null when the type does not exist.
      * @throws {TypeError} When the type ID, a section or the profile is invalid.
@@ -323,11 +413,11 @@ export class CjsToolDogma
      * modifier be given an amount.
      *
      * @param {CjsToolDogmaProfile} profile The skill levels to apply.
-     * @param {Map<number, object>} requested Attribute catalog entries the caller asked
+     * @param {Map<number, CjsToolDogmaAttribute>} requested Attribute catalog entries the caller asked
      *   for, by attribute ID.
-     * @param {{byName: Map<string, object>, byID: Map<number, object>}} attributes The
+     * @param {{byName: Map<string, CjsToolDogmaAttribute>, byID: Map<number, CjsToolDogmaAttribute>}} attributes The
      *   attribute catalog.
-     * @returns {Promise<{modifiers: Array<object>, unsupported: Array<object>}>} The
+     * @returns {Promise<{modifiers: Array<CjsToolDogmaModifier>, unsupported: Array<CjsToolDogmaUnsupportedEffect>}>} The
      *   applicable modifiers, and the effects that target a requested attribute but
      *   cannot be applied, each with its reason.
      */
@@ -468,7 +558,7 @@ export class CjsToolDogma
      * Read once per open build and held: it is a few thousand small rows, and
      * every evaluation needs the name-to-ID direction.
      *
-     * @returns {Promise<{byName: Map<string, object>, byID: Map<number, object>}>} Frozen
+     * @returns {Promise<{byName: Map<string, CjsToolDogmaAttribute>, byID: Map<number, CjsToolDogmaAttribute>}>} Frozen
      *   catalog entries (`attributeID`, `name`, `unitID`, `defaultValue`, `highIsGood`,
      *   `published`) by code name and by attribute ID.
      */
@@ -520,7 +610,7 @@ export class CjsToolDogma
      * One effect, cached, because skills share effects heavily.
      *
      * @param {number} effectID The `dogmaEffects` key.
-     * @returns {Promise<{effectID: number, name: string|null, modifierInfo: Array<object>}|null>}
+     * @returns {Promise<{effectID: number, name: string|null, modifierInfo: Array<Object<string, JsonValue>>}|null>}
      *   The frozen effect, or null when the source has no such effect.
      */
     async #Effect(effectID)
@@ -546,7 +636,7 @@ export class CjsToolDogma
      *
      * @param {string} table The SDE table name.
      * @param {number|string} id The record key.
-     * @returns {Promise<object|null>} The row's payload, or null when absent.
+     * @returns {Promise<Object<string, JsonValue>|null>} The row's payload, or null when absent.
      */
     async #Row(table, id)
     {
@@ -561,8 +651,8 @@ export class CjsToolDogma
  * The stored row lives under `payload`; older callers handed the row itself
  * around. Reading through one helper keeps that detail in a single place.
  *
- * @param {{payload: object}|object|null|undefined} record A stored record, or a bare row.
- * @returns {object|null} The row, or null when there is none.
+ * @param {CjsToolSdeTableRecord|Object<string, JsonValue>|null|undefined} record A stored record, or a bare row.
+ * @returns {Object<string, JsonValue>|null} The row, or null when there is none.
  */
 export function Payload(record)
 {
@@ -609,11 +699,11 @@ export function ReadName(value, language = null)
  * corroborated. `local` keeps the source's own name beside it,
  * because a rebranded item should still be displayable under its local name.
  *
- * @param {object|null} record The type's row.
+ * @param {Object<string, JsonValue>|null} record The type's row.
  * @param {number} typeID The type ID.
  * @param {string|null} language The preferred language.
  * @param {CjsToolLocalisation|null} localisation The English fallback, or null for none.
- * @returns {Promise<object|null>} `text`, `language`, `source` and `evidence`, plus
+ * @returns {Promise<CjsToolResolvedName|null>} `text`, `language`, `source` and `evidence`, plus
  *   `local` (and `referenceBuild` when known) for a fallback name; null when the
  *   type has no name.
  */
