@@ -17,6 +17,9 @@ import { createSchemaDocResolver, deriveCarbonLineage } from "./lineage.js";
 
 export { createSchemaDocResolver, deriveCarbonLineage };
 
+/** @typedef {import("./lineage.js").CjsToolSchemaDocResolver} CjsToolSchemaDocResolver */
+/** @typedef {import("./lineage.js").CjsToolCarbonLineage} CjsToolCarbonLineage */
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_SCHEMA_ROOT = path.resolve(HERE, "..", "schema");
 
@@ -2717,9 +2720,10 @@ function renderCarbonLineage(lineage, className, options, isJs)
  * @param {object} [options={}] Rendering options.
  * @param {boolean} [options.js=false] Emit plain JavaScript; false adds TypeScript annotations.
  * @param {object} [options.doc={}] Scanned schema document of the class.
- * @param {object} [options.lineage] Carbon lineage; derived from `doc` when absent.
- * @param {Function} [options.resolveDoc] Resolves a base class's document, for the derived lineage.
- * @param {Function} [options.importFor] Returns the module a named class is imported from.
+ * @param {CjsToolCarbonLineage} [options.lineage] Carbon lineage; derived from `doc` when absent.
+ * @param {CjsToolSchemaDocResolver} [options.resolveDoc] Resolves a base class's document, for the derived lineage.
+ * @param {function(string): (string|null)} [options.importFor] Returns the module a named class is imported
+ * from, or null when it cannot be imported.
  * @param {Object<string, {import: string, from: string}>} [options.enumImportMap={}] Enums imported from a shared
  * subpath rather than inlined.
  * @param {Array<object>} [options.exposureRows] The scan's exposure rows for the class, in source order.

@@ -16,6 +16,24 @@ import {
 
 /** @typedef {import("../../utils.js").JsonValue} JsonValue */
 
+/**
+ * A node-class constructor: called with no arguments, then given the node's fields.
+ *
+ * @typedef {function(new: object)} CjsToolSchemaNodeClass
+ */
+
+/**
+ * One class registry's validated format values.
+ *
+ * @typedef {object} CjsToolSchemaValues
+ * @property {string} emit `json` or `raw`.
+ * @property {?object} fieldResolutions Field resolution table, or null.
+ * @property {?object} schema Schema document to read against, or null.
+ * @property {boolean} strictSchema Whether schema drift fails.
+ * @property {number} version Schema version.
+ * @property {Object<string, CjsToolSchemaNodeClass>} classes Constructors by class tag.
+ */
+
 export const OUTPUT_JSON = "json";
 export const OUTPUT_RAW = "raw";
 
@@ -275,11 +293,10 @@ function mergeClasses(values, classes, classKeys, readerName)
  * @param {?object} [options.schema] Schema document to read against.
  * @param {boolean} [options.strictSchema] Fail on schema drift.
  * @param {number} [options.version] Schema version; only the current one is accepted.
- * @param {Object<string, Function>} [options.classes] Constructors by class tag.
+ * @param {Object<string, CjsToolSchemaNodeClass>} [options.classes] Constructors by class tag.
  * @param {readonly string[]} classKeys Class tags the registry accepts.
  * @param {string} readerName Reader name, used in error messages.
- * @returns {{emit: string, fieldResolutions: ?object, schema: ?object, strictSchema: boolean, version: number,
- * classes: Object<string, Function>}} The new values.
+ * @returns {CjsToolSchemaValues} The new values.
  * @throws {TypeError} When `options` is not an object, holds an unknown key, or an option has the wrong type.
  * @throws {Error} When `emit` or `version` is not supported, or a class tag is unknown.
  */

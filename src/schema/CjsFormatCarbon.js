@@ -20,6 +20,9 @@ import {
     writeWithValues
 } from "./core/helpers.js";
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+/** @typedef {import("./core/helpers.js").CjsToolSchemaNodeClass} CjsToolSchemaNodeClass */
+
 const FORMAT_NAME = "CjsFormatCarbon";
 
 /**
@@ -99,8 +102,10 @@ export class CjsFormatCarbon
      * Set one node-class constructor for this profile.
      *
      * @param {string} type Node class key.
-     * @param {Function|null|undefined} Class Constructor to use, or nullish to delete.
+     * @param {CjsToolSchemaNodeClass|null|undefined} Class Constructor to use, or nullish to delete.
      * @returns {CjsFormatCarbon} This format profile.
+     * @throws {Error} When `type` is not a node class key.
+     * @throws {TypeError} When `Class` is neither nullish nor a function.
      */
     SetClass(type, Class)
     {
@@ -120,7 +125,8 @@ export class CjsFormatCarbon
      * Get a configured node-class constructor.
      *
      * @param {string} type Node class key.
-     * @returns {Function|undefined} The registered constructor, if any.
+     * @returns {CjsToolSchemaNodeClass|undefined} The registered constructor, if any.
+     * @throws {Error} When `type` is not a node class key.
      */
     GetClass(type)
     {
@@ -209,8 +215,9 @@ export class CjsFormatCarbon
     /**
      * Convert format output to JSON-compatible data.
      *
-     * @param {any} value Format output to convert.
-     * @returns {any} Plain JSON-compatible data.
+     * @param {unknown} value Format output to convert.
+     * @returns {JsonValue} Plain JSON-compatible data.
+     * @throws {TypeError} When the value holds a cycle.
      */
     ToJSON(value)
     {
@@ -287,8 +294,9 @@ export class CjsFormatCarbon
     /**
      * Static JSON-compatible conversion.
      *
-     * @param {any} value Format output to convert.
-     * @returns {any} Plain JSON-compatible data.
+     * @param {unknown} value Format output to convert.
+     * @returns {JsonValue} Plain JSON-compatible data.
+     * @throws {TypeError} When the value holds a cycle.
      */
     static toJSON(value)
     {

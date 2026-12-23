@@ -14,6 +14,54 @@
 import fs from "node:fs";
 import path from "node:path";
 
+/** @typedef {import("../../utils.js").JsonValue} JsonValue */
+
+/**
+ * Resolves a Carbon class name to its schema document, or to null for a name the schema does not hold.
+ *
+ * @typedef {function(string): (object|null)} CjsToolSchemaDocResolver
+ */
+
+/**
+ * One Carbon base, classified.
+ *
+ * @typedef {object} CjsToolCarbonBase
+ * @property {string} name The base's name.
+ * @property {string} kind `IRoot`, `interface` or `state`.
+ * @property {boolean} known Whether the schema holds the base; an unscanned base is judged by its name.
+ */
+
+/**
+ * Where a row of a Carbon declaration or exposure table sits, as the scan recorded it.
+ *
+ * @typedef {object} CjsToolSchemaSite
+ * @property {string} [source] The source file.
+ * @property {number} [line] The line in it.
+ */
+
+/**
+ * What Carbon says the JavaScript class must declare.
+ *
+ * @typedef {object} CjsToolCarbonLineage
+ * @property {string|null} className The class's Carbon name.
+ * @property {Array<CjsToolCarbonBase>} bases Carbon's bases, classified, in declaration order.
+ * @property {string|null} extends The base the class extends: the first that carries state, else the first.
+ * @property {Array<string>} inherit The other bases that `extends` does not already reach, in order.
+ * @property {boolean} exposed Whether Carbon exposes the class.
+ * @property {Array<string>} interfaces The `MAP_INTERFACE` rows other than the class itself, each once, in
+ *   order.
+ * @property {Object<string, CjsToolSchemaSite>} interfaceSites Where each interface row sits, by interface,
+ *   for the rows the scan placed.
+ * @property {string|null} chainTo The `EXPOSURE_CHAINTO` parent, or null.
+ * @property {CjsToolSchemaSite|null} chainSite Where the chain row sits, or null when the scan did not place it.
+ * @property {boolean} chainKnown Whether the scan captured the chain at all.
+ * @property {boolean} isIRoot Whether the class is an IRoot through any base.
+ * @property {Array<string>} notes Warnings about the lineage: more than one base carries state, or an
+ *   unscanned base was judged to carry state by its name.
+ * @property {JsonValue} declaration The first declaration the schema records, or null.
+ * @property {CjsToolSchemaSite|null} exposure Where the first exposure table sits, or null when there is none.
+ */
+
 // ---------------------------------------------------------------------------
 // Schema documents by class name
 // ---------------------------------------------------------------------------
@@ -22,7 +70,7 @@ import path from "node:path";
  * Builds a lookup from Carbon class name to its schema document across the
  * whole schema tree, reading documents lazily.
  * @param {string|null} schemaRoot Schema tree root holding `index.json`.
- * @returns {(name: string) => object|null} Resolver; null for an unscanned name.
+ * @returns {CjsToolSchemaDocResolver} Resolver; null for an unscanned name.
  */
 export function createSchemaDocResolver(schemaRoot)
 {
@@ -87,8 +135,8 @@ function carriesState(doc, resolveDoc, seen)
  * An unscanned base is judged by name (`I` + capital = interface) and marked
  * `known: false`.
  * @param {string} name Base name.
- * @param {Function} resolveDoc Schema document resolver.
- * @returns {{name: string, kind: string, known: boolean}} Classification.
+ * @param {CjsToolSchemaDocResolver} resolveDoc Schema document resolver.
+ * @returns {CjsToolCarbonBase} Classification.
  */
 export function classifyCarbonBase(name, resolveDoc)
 {
@@ -103,7 +151,7 @@ export function classifyCarbonBase(name, resolveDoc)
  * through their schema documents, each one visited once.
  *
  * @param {string} name Class name.
- * @param {Function} resolveDoc Schema document resolver.
+ * @param {CjsToolSchemaDocResolver} resolveDoc Schema document resolver.
  * @param {Set<string>} [out=new Set()] Set the base names are added to.
  * @returns {Set<string>} The `out` set, holding every reachable base name.
  */
@@ -123,9 +171,11 @@ const blueName = item => baseName(typeof item === "string" ? item : item?.name);
 /**
  * What Carbon says the JavaScript class must declare.
  * @param {object} doc Class schema document.
- * @param {{resolveDoc?: Function}} [options] Resolver for base documents.
- * @returns {object} `{ className, bases, extends, inherit, exposed, interfaces,
- *   chainTo, chainKnown, isIRoot, notes, declaration, exposure }`.
+ * @param {object} [options={}] Lineage options.
+ * @param {CjsToolSchemaDocResolver} [options.resolveDoc] Resolver for base documents; every base is unscanned
+ *   when absent.
+ * @returns {CjsToolCarbonLineage} `{ className, bases, extends, inherit, exposed, interfaces, interfaceSites,
+ *   chainTo, chainSite, chainKnown, isIRoot, notes, declaration, exposure }`.
  */
 export function deriveCarbonLineage(doc, options = {})
 {
