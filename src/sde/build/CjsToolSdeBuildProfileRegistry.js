@@ -10,6 +10,13 @@ export class CjsToolSdeBuildProfileRegistry
     /**
      * Creates a SDE build sde build profile registry from caller-supplied
      * configuration.
+     *
+     * The first profile's target is the default.
+     *
+     * @param {Iterable<CjsToolSdeBuildProfile|object>} [values=DefaultSdeBuildProfileData]
+     *   Profiles, or profile data.
+     * @throws {TypeError} When a target repeats, there are no profiles, or profile
+     *   data is invalid.
      */
     constructor(values = DefaultSdeBuildProfileData)
     {
@@ -36,7 +43,14 @@ export class CjsToolSdeBuildProfileRegistry
         Object.freeze(this);
     }
 
-    /** Returns the registered item for one canonical identifier. */
+    /**
+     * Returns the registered item for one canonical identifier.
+     *
+     * @param {string} [target=this.defaultTarget] The target ID, matched trimmed
+     *   and lower-cased.
+     * @returns {CjsToolSdeBuildProfile} The profile.
+     * @throws {Error} When no profile is registered for the target (status 404).
+     */
     Get(target = this.defaultTarget)
     {
         const name = String(target ?? "").trim().toLowerCase();
@@ -53,13 +67,22 @@ export class CjsToolSdeBuildProfileRegistry
         return profile;
     }
 
-    /** Reports whether one canonical identifier is registered. */
+    /**
+     * Reports whether one canonical identifier is registered.
+     *
+     * @param {string} target The target ID, matched trimmed and lower-cased.
+     * @returns {boolean} Whether a profile is registered for it.
+     */
     Has(target)
     {
         return this.#profiles.has(String(target ?? "").trim().toLowerCase());
     }
 
-    /** Returns registered items in deterministic declaration order. */
+    /**
+     * Returns registered items in deterministic declaration order.
+     *
+     * @returns {ReadonlyArray<CjsToolSdeBuildProfile>} The frozen list of profiles.
+     */
     List()
     {
         return Object.freeze([ ...this.#profiles.values() ]);

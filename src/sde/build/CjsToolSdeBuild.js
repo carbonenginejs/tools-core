@@ -1,13 +1,32 @@
 import { WriteDerivation } from "../CjsToolSdeDerivations.js";
 import { CjsToolSdeTables } from "./CjsToolSdeTables.js";
 
+/** @typedef {import("../CjsToolSdeDatabase.js").CjsToolSdeDatabase} CjsToolSdeDatabase */
+
 /** Writes one profile-assembled table set through the canonical SDE database. */
 export class CjsToolSdeBuild
 {
 
     #tables = null;
 
-    /** Creates a SDE build sde build from caller-supplied configuration. */
+    /**
+     * Creates a SDE build sde build from caller-supplied configuration.
+     *
+     * @param {CjsToolSdeTables} tables The assembled tables; their profile is the
+     *   build's profile.
+     * @param {object} [options={}] Build options.
+     * @param {string} [options.client] The client the tables were read from, as
+     *   provenance.
+     * @param {object} [options.context={}] Extra context handed to the profile's
+     *   derivations.
+     * @param {boolean} [options.allowIncomplete=false] Write even when required
+     *   tables are missing.
+     * @param {string|object} [options.target] The target being written, checked
+     *   against the profile's target, game and provider; `options.identity` is
+     *   read when absent.
+     * @throws {TypeError} When `tables` is not a `CjsToolSdeTables`, or the target
+     *   does not match the profile.
+     */
     constructor(tables, options = {})
     {
         if (!(tables instanceof CjsToolSdeTables))
@@ -25,7 +44,14 @@ export class CjsToolSdeBuild
         ValidateIdentity(this.profile, options.target ?? options.identity);
     }
 
-    /** Returns immutable metadata describing this completed SDE build. */
+    /**
+     * Returns immutable metadata describing this completed SDE build.
+     *
+     * @returns {{target: string, game: string, provider: string, build: string, source: {kind: string, client: string|null, tables: ReadonlyArray<string>}}}
+     *   The profile's identity, the exact build, and the client tables it came from.
+     * @throws {TypeError} When the tables carry no build (code
+     *   `CJS_TOOL_SDE_BUILD_MISSING`).
+     */
     Metadata()
     {
         if (this.#tables.build === null)
@@ -52,6 +78,17 @@ export class CjsToolSdeBuild
     /**
      * Writes every projected SDE artifact beneath the selected target-rooted
      * build directory.
+     *
+     * Imports the tables through `ImportTables`, then writes each named
+     * derivation the profile produces beside the database file.
+     *
+     * @param {CjsToolSdeDatabase} database A writable database; anything exposing
+     *   `ImportTables` and, for derivations, `filePath`.
+     * @returns {Promise<object>} The metadata `ImportTables` stored.
+     * @throws {TypeError} When the database has no `ImportTables`, the build is
+     *   missing, or a derivation needs a `filePath` the database lacks.
+     * @throws {Error} When required tables are missing and incomplete builds are
+     *   not allowed (code `CJS_TOOL_SDE_INCOMPLETE`, with `missingTables`).
      */
     async WriteTo(database)
     {
@@ -99,7 +136,13 @@ export class CjsToolSdeBuild
         return imported;
     }
 
-    /** Returns the stable cache key for this target, build, and profile. */
+    /**
+     * Returns the stable cache key for this target, build, and profile.
+     *
+     * @param {string} [version="v1"] The database version token.
+     * @returns {{target: string, build: string|null, name: string, version: string, extension: string}}
+     *   The fields `CjsToolCache.GetCustomPath` takes.
+     */
     CachePathKey(version = "v1")
     {
         return {

@@ -126,15 +126,6 @@ function ProjectLabel(localization, labelId, language)
     return normalized === null ? undefined : { [language]: normalized };
 }
 
-/**
- * Projects decoded type records into export rows.
- *
- * @param {object} records Decoded records keyed by type identifier.
- * @param {object} localization Localisation table exposing `Get(labelId)`.
- * @param {object} [options] Projection options.
- * @param {string} [options.language] Language key, defaulting to English.
- * @returns {object} Export-shaped rows keyed by type identifier.
- */
 /** Orders a row the way the export publishes it: _key first, then alphabetical. */
 function SortRowKeys(row)
 {
@@ -148,7 +139,22 @@ function SortRowKeys(row)
     return ordered;
 }
 
-/** Projects decoded type rows into stable public SDE type records. */
+/**
+ * Projects decoded type rows into stable public SDE type records.
+ *
+ * Copies the fields the export republishes, joins `nameID`, `descriptionID`,
+ * `quoteID` and `quoteAuthorID` to label text, and orders each row's keys the
+ * way the export does.
+ *
+ * @param {object} records Decoded records keyed by type identifier.
+ * @param {{Get: function((number|string)): (string|null)}} localization
+ *   Localisation table exposing `Get(labelId)`.
+ * @param {object} [options={}] Projection options.
+ * @param {string} [options.language="en"] Language key, defaulting to English.
+ * @returns {Object<string, object>} Export-shaped rows keyed by type identifier.
+ * @throws {TypeError} When the records are not an object or the localisation
+ *   table has no `Get`.
+ */
 export function ProjectTypes(records, localization, options = {})
 {
     if (!records || typeof records !== "object")

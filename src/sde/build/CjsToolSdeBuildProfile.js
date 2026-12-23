@@ -22,7 +22,25 @@ export class CjsToolSdeBuildProfile
 
     #sources = null;
 
-    /** Creates a SDE build sde build profile from caller-supplied configuration. */
+    /**
+     * Creates a SDE build sde build profile from caller-supplied configuration.
+     *
+     * @param {object} [data={}] Profile data.
+     * @param {string} data.target The target ID.
+     * @param {string} data.game The game, as provenance.
+     * @param {string} data.provider The provider, as provenance.
+     * @param {Array<object>} data.sources Source descriptors, each naming a unique
+     *   `table` with its `path`, `container` and `required`.
+     * @param {Object<string, object>} [data.readers={}] Table readers by table name.
+     * @param {Object<string, object>} [data.projections={}] Record projections by
+     *   table name.
+     * @param {Object<string, function(object, object): object>} [data.projectors={}]
+     *   Projection functions by table name, preferred over a projection.
+     * @param {Array<{name: string, Build: function(object): (object|null|Promise<object|null>)}>} [data.derivations=[]]
+     *   Named derivations run after the import.
+     * @throws {TypeError} When the identity is invalid, there are no sources, a
+     *   source, reader, projector or derivation is malformed, or a name repeats.
+     */
     constructor(data = {})
     {
         this.target = normalizeTargetId(data.target);
@@ -37,19 +55,36 @@ export class CjsToolSdeBuildProfile
         Object.freeze(this);
     }
 
-    /** Returns all source descriptors in deterministic declaration order. */
+    /**
+     * Returns all source descriptors in deterministic declaration order.
+     *
+     * @returns {ReadonlyArray<object>} The frozen descriptors.
+     */
     ListSources()
     {
         return Object.freeze([ ...this.#sources.values() ]);
     }
 
-    /** Returns one source descriptor, or null when this profile does not supply it. */
+    /**
+     * Returns one source descriptor, or null when this profile does not supply it.
+     *
+     * @param {string} table The table name.
+     * @returns {object|null} The frozen descriptor.
+     * @throws {TypeError} When the name is invalid.
+     */
     GetSource(table)
     {
         return this.#sources.get(NormalizeName(table, "table")) ?? null;
     }
 
-    /** Returns all source descriptors carried by one container family. */
+    /**
+     * Returns all source descriptors carried by one container family.
+     *
+     * @param {string|null} container The container family, or null for sources
+     *   with no client container.
+     * @returns {ReadonlyArray<object>} The frozen descriptors.
+     * @throws {TypeError} When the name is invalid.
+     */
     SourcesByContainer(container)
     {
         const value = container === null ? null : NormalizeName(container, "container");
@@ -57,13 +92,31 @@ export class CjsToolSdeBuildProfile
         return Object.freeze(this.ListSources().filter(source => source.container === value));
     }
 
-    /** Returns the reviewed reader selection for a table, or null. */
+    /**
+     * Returns the reviewed reader selection for a table, or null.
+     *
+     * @param {string} table The table name.
+     * @returns {object|null} The table's reader.
+     * @throws {TypeError} When the name is invalid.
+     */
     GetReader(table)
     {
         return this.#readers[NormalizeName(table, "table")] ?? null;
     }
 
-    /** Projects decoded records according to this target profile. */
+    /**
+     * Projects decoded records according to this target profile.
+     *
+     * A projector function wins, then a projection; a table with neither is
+     * returned unchanged.
+     *
+     * @param {string} table The table name.
+     * @param {object} records Decoded records keyed by ID.
+     * @param {object} [context={}] Projection context, such as `localization`
+     *   and `language`.
+     * @returns {object} The projected records.
+     * @throws {TypeError} When the name is invalid.
+     */
     Project(table, records, context = {})
     {
         const name = NormalizeName(table, "table");
@@ -76,7 +129,15 @@ export class CjsToolSdeBuildProfile
         return projection ? ProjectRecords(records, projection, context) : records;
     }
 
-    /** Runs profile-specific named derivations after the canonical import. */
+    /**
+     * Runs profile-specific named derivations after the canonical import.
+     *
+     * A derivation that answers null or undefined writes nothing.
+     *
+     * @param {object} context Handed to each derivation's `Build`.
+     * @returns {Promise<ReadonlyArray<{name: string, document: object}>>} The frozen
+     *   documents, in declaration order.
+     */
     async RunDerivations(context)
     {
         const documents = [];
@@ -94,7 +155,12 @@ export class CjsToolSdeBuildProfile
         return Object.freeze(documents);
     }
 
-    /** Returns public, serializable profile metadata. */
+    /**
+     * Returns public, serializable profile metadata.
+     *
+     * @returns {{target: string, game: string, provider: string, sources: ReadonlyArray<object>, derivations: Array<string>}}
+     *   The identity, the source descriptors and the derivation names.
+     */
     toJSON()
     {
         return {
@@ -106,7 +172,14 @@ export class CjsToolSdeBuildProfile
         };
     }
 
-    /** Creates a validated profile or target value from plain caller input. */
+    /**
+     * Creates a validated profile or target value from plain caller input.
+     *
+     * @param {CjsToolSdeBuildProfile|object} value A profile, returned as is, or
+     *   profile data.
+     * @returns {CjsToolSdeBuildProfile} The profile.
+     * @throws {TypeError} When the data is invalid.
+     */
     static from(value)
     {
         return value instanceof this ? value : new this(value);

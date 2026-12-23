@@ -497,13 +497,26 @@ export const CJS_TOOL_SDE_CLIENT_SOURCES = Object.freeze([
     }),
 ]);
 
-/** Returns the source description for one export table, or null. */
+/**
+ * Returns the source description for one export table, or null.
+ *
+ * @param {string} table The export table name.
+ * @returns {{table: string, path: string|null, container: string|null, required: boolean}|null}
+ *   The frozen source description.
+ */
 export function findClientSdeSource(table)
 {
     return CJS_TOOL_SDE_CLIENT_SOURCES.find((source) => source.table === table) ?? null;
 }
 
-/** Returns the sources carried by one container family. */
+/**
+ * Returns the sources carried by one container family.
+ *
+ * @param {string|null} container The container family, such as `static` or
+ *   `fsdbinary`, or null for tables with no client source.
+ * @returns {Array<{table: string, path: string|null, container: string|null, required: boolean}>}
+ *   The frozen source descriptions, in declaration order.
+ */
 export function clientSdeSourcesByContainer(container)
 {
     return CJS_TOOL_SDE_CLIENT_SOURCES.filter((source) => source.container === container);

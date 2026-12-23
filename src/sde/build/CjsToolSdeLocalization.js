@@ -74,19 +74,35 @@ export class CjsToolSdeLocalization
         this.languages = Object.freeze(entries.map(([ language ]) => language));
     }
 
-    /** Labels in the primary table, for reporting. */
+    /**
+     * Labels in the primary table, for reporting.
+     *
+     * @returns {number} The primary table's label count.
+     */
     get size()
     {
         return this.#primary.size;
     }
 
-    /** The primary language's text, for a caller that wants one string. */
+    /**
+     * The primary language's text, for a caller that wants one string.
+     *
+     * @param {number|string|null|undefined} labelId The label ID.
+     * @returns {string|null} The text as the primary table stores it, or null.
+     */
     Get(labelId)
     {
         return this.#primary.Get(labelId);
     }
 
-    /** The primary language's normalized text. */
+    /**
+     * The primary language's normalized text.
+     *
+     * A primary table without `GetNormalized` answers with `Get`.
+     *
+     * @param {number|string|null|undefined} labelId The label ID.
+     * @returns {string|null} The normalized text, or null.
+     */
     GetNormalized(labelId)
     {
         return typeof this.#primary.GetNormalized === "function"
@@ -100,6 +116,10 @@ export class CjsToolSdeLocalization
      * A language missing a label is omitted rather than carried as an empty
      * string: the export omits absent labels entirely, and an empty string
      * claims a translation exists and happens to be blank.
+     *
+     * @param {number|string|null|undefined} labelId The label ID.
+     * @returns {Object<string, string>|undefined} Text by language, in priority
+     *   order, or undefined when no language has any.
      */
     GetLanguages(labelId)
     {
