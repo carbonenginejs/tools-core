@@ -10,7 +10,21 @@ const TargetIdPattern = /^[a-z0-9][a-z0-9._-]*$/u;
 export class CjsToolTarget
 {
 
-    /** Creates a target profile target from caller-supplied configuration. */
+    /**
+     * Creates a target profile target from caller-supplied configuration,
+     * normalizing every field, and freezes it.
+     *
+     * @param {object} data Target configuration.
+     * @param {string} data.id Target identifier.
+     * @param {string} data.game Game classification.
+     * @param {string} data.provider Provider id within the game.
+     * @param {?(string|number)} [data.client=null] Client build reference, or null for none.
+     * @param {string[]} [data.libraries=[]] Library builders audited for this target.
+     * @param {string[]} [data.topics=[]] Public data topics this target may serve.
+     * @param {Array<{target: string, names: string[]}>} [data.overlaySources=[]] Overlay sources by target.
+     * @param {Object<string, string>} [data.topicSources={}] Target supplying each advertised topic.
+     * @throws {TypeError} When `data` is not a plain object, or a field is invalid.
+     */
     constructor(data)
     {
         if (!data || typeof data !== "object" || Array.isArray(data))
@@ -35,19 +49,38 @@ export class CjsToolTarget
         Object.freeze(this);
     }
 
-    /** Checks whether a library builder has been audited for this target. */
+    /**
+     * Checks whether a library builder has been audited for this target.
+     *
+     * @param {string} value Library name, such as `audio` or `skin`.
+     * @returns {boolean} True when the library is listed for this target.
+     * @throws {TypeError} When the library name is invalid.
+     */
     SupportsLibrary(value)
     {
         return this.libraries.includes(normalizeLibraryName(value));
     }
 
-    /** Checks whether a public data topic exists for this target. */
+    /**
+     * Checks whether a public data topic exists for this target.
+     *
+     * @param {string} value Topic name, such as `sde` or `icons`.
+     * @returns {boolean} True when the topic is advertised for this target.
+     * @throws {TypeError} When the topic name is invalid.
+     */
     SupportsTopic(value)
     {
         return this.topics.includes(normalizeTopicName(value));
     }
 
-    /** Resolves the target that supplies one advertised topic. */
+    /**
+     * Resolves the target that supplies one advertised topic: the topic's
+     * declared source, or this target when it has none.
+     *
+     * @param {string} value Topic name.
+     * @returns {string} Identifier of the supplying target.
+     * @throws {Error} When the topic is not advertised for this target; the error carries `statusCode` 404.
+     */
     ResolveTopicSource(value)
     {
         const topic = normalizeTopicName(value);
@@ -63,7 +96,16 @@ export class CjsToolTarget
         return this.topicSources[topic] ?? this.id;
     }
 
-    /** Creates internal index options for this target. */
+    /**
+     * Creates internal index options for this target.
+     *
+     * @param {object} [options={}] Index selection.
+     * @param {string|number} [options.build="latest"] Build reference.
+     * @param {?string} [options.client=this.client] Client build reference.
+     * @returns {Readonly<{target: string, game: string, provider: string, build: string, client: ?string}>}
+     * Frozen index options.
+     * @throws {TypeError} When the build reference is invalid.
+     */
     CreateIndexOptions({ build = "latest", client = this.client } = {})
     {
         return Object.freeze({
@@ -75,7 +117,13 @@ export class CjsToolTarget
         });
     }
 
-    /** Returns the serializable metadata form of this target profile. */
+    /**
+     * Returns the serializable metadata form of this target profile. Overlay
+     * and topic sources are left out.
+     *
+     * @returns {{id: string, game: string, provider: string, client: ?string, libraries: readonly string[],
+     * topics: readonly string[]}} Plain target metadata.
+     */
     toJSON()
     {
         return {
@@ -88,7 +136,14 @@ export class CjsToolTarget
         };
     }
 
-    /** Creates a validated profile or target value from plain caller input. */
+    /**
+     * Creates a validated profile or target value from plain caller input; an
+     * existing instance is returned as it is.
+     *
+     * @param {CjsToolTarget|object} value Target instance or target configuration.
+     * @returns {CjsToolTarget} The target.
+     * @throws {TypeError} When the configuration is invalid.
+     */
     static from(value)
     {
         return value instanceof this ? value : new this(value);
@@ -96,7 +151,14 @@ export class CjsToolTarget
 
 }
 
-/** Validates and canonicalizes one caller-supplied target identifier. */
+/**
+ * Validates and canonicalizes one caller-supplied target identifier: trimmed,
+ * lower-cased, and limited to letters, digits, `.`, `_` and `-`.
+ *
+ * @param {string|number} value Target identifier; it is converted to a string.
+ * @returns {string} The canonical identifier.
+ * @throws {TypeError} When the identifier is empty or holds other characters.
+ */
 export function normalizeTargetId(value)
 {
     const id = String(value ?? "").trim().toLowerCase();
