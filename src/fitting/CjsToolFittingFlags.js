@@ -124,19 +124,39 @@ function BuildFlags()
     return flags;
 }
 
-/** One flag by its ESI name, or null when it is not one we know. */
+/**
+ * One flag by its ESI name, or null when it is not one we know.
+ *
+ * @param {string} name The ESI flag name, such as `HiSlot0` or `DroneBay`.
+ * @returns {{name: string, flagID: number|null, slot: string|null, position: number|null, kind: string, source: string, flagIDSource: string|null}|null}
+ *   The frozen flag entry, or null for an unknown name.
+ */
 export function FlagByName(name)
 {
     return BY_NAME.get(String(name ?? "")) ?? null;
 }
 
-/** One flag by its client-side number, or null. */
+/**
+ * One flag by its client-side number, or null.
+ *
+ * @param {number|string} flagID The numeric flag; flags recorded without a
+ *   number are never found this way.
+ * @returns {{name: string, flagID: number|null, slot: string|null, position: number|null, kind: string, source: string, flagIDSource: string|null}|null}
+ *   The frozen flag entry, or null for an unknown number.
+ */
 export function FlagByID(flagID)
 {
     return BY_ID.get(Number(flagID)) ?? null;
 }
 
-/** The flag for a slot and index, or null when the slot does not take one. */
+/**
+ * The flag for a slot and index, or null when the slot does not take one.
+ *
+ * @param {string} slot One of `low`, `medium`, `high`, `rig`, `subsystem` or `service`.
+ * @param {number} position The zero-based index within the slot.
+ * @returns {string|null} The flag name, such as `HiSlot2`, or null for an unknown
+ *   slot or a position that is not a non-negative integer.
+ */
 export function FlagForSlot(slot, position)
 {
     const range = SLOT_RANGES.find(entry => entry.slot === slot);
@@ -154,6 +174,10 @@ export function FlagForSlot(slot, position)
  *
  * Returns null for anything that is not a fitted slot, which is what the codec
  * treats as "in a bay rather than on the hull".
+ *
+ * @param {string|null} name The flag name.
+ * @returns {{slot: string, position: number}|null} The slot and zero-based index,
+ *   or null when the flag is not a fitted slot.
  */
 export function ReadFlag(name)
 {
@@ -173,7 +197,13 @@ export function ReadFlag(name)
     return null;
 }
 
-/** What this vocabulary is and where each half came from, for a describe route. */
+/**
+ * What this vocabulary is and where each half came from, for a describe route.
+ *
+ * @returns {{count: number, names: {source: string, note: string}, flagIDs: {source: string, verified: boolean, known: number, missing: Array<string>, note: string}}}
+ *   The flag count, the provenance of the names, and the provenance and coverage
+ *   of the numeric IDs.
+ */
 export function DescribeFlags()
 {
     return {

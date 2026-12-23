@@ -50,6 +50,9 @@ import { Payload } from "../dogma/CjsToolDogma.js";
 import { FormatAll, ParseFitting, UNFITTED_FLAGS } from "./CjsToolFittingCodec.js";
 import { DescribeFlags, ReadFlag } from "./CjsToolFittingFlags.js";
 
+/** @typedef {import("../sde/CjsToolSdeRepository.js").CjsToolSdeSource} CjsToolSdeSource */
+/** @typedef {import("./CjsToolFittingCodec.js").FittingResolver} FittingResolver */
+
 /** Tables this service reads. */
 export const FITTING_TABLES = Object.freeze([ "types", "groups", "categories", "dogmaEffects", "typeDogma" ]);
 
@@ -93,7 +96,11 @@ export class CjsToolFitting
 
     #categories = null;
 
-    /** Initializes lazy fitting indexes over an exact-build table source. */
+    /**
+     * Initializes lazy fitting indexes over an exact-build table source.
+     *
+     * @param {CjsToolSdeSource} source The open exact-build SDE source to read.
+     */
     constructor(source)
     {
         this.#source = source;
@@ -103,7 +110,11 @@ export class CjsToolFitting
         this.#categories = null;
     }
 
-    /** Target, provider and the exact numeric build a fit was resolved against. */
+    /**
+     * Target, provider and the exact numeric build a fit was resolved against.
+     *
+     * @returns {{target: string, provider: string, build: string}} The source's identity.
+     */
     Identity()
     {
         return {
@@ -119,6 +130,12 @@ export class CjsToolFitting
      *
      * One call answers "what is this fit" and "give me a link for it", which is
      * what a caller pasting a fit almost always wants next.
+     *
+     * @param {string} text A chat link, a DNA string or EFT text.
+     * @param {object} [options={}] Passed on to `ParseFitting`.
+     * @param {string|null} [options.language=null] Language of the type names in the text.
+     * @returns {Promise<object>} The identity, the normalized record and its `formats`.
+     * @throws {TypeError} When the text cannot be read or names an unknown type.
      */
     async Parse(text, options = {})
     {
@@ -134,6 +151,13 @@ export class CjsToolFitting
      * module, so its `flag` is kept as authority and the slot is derived from
      * it. Where a flag is absent or unrecognised the type decides, exactly as
      * for pasted text.
+     *
+     * @param {object} fitting An ESI saved fitting, in camelCase or ESI's own
+     *   snake_case: `items`, `shipTypeID`, `fittingID`, `name` and `description`.
+     * @param {object} [options={}] Conversion options.
+     * @param {string|null} [options.language=null] Language for the type names.
+     * @returns {Promise<object>} The identity, the record with `source.kind` `esi`,
+     *   and its `formats`.
      */
     async FromEsi(fitting, options = {})
     {
@@ -178,7 +202,13 @@ export class CjsToolFitting
         };
     }
 
-    /** The codec's resolver, bound to a language. */
+    /**
+     * The codec's resolver, bound to a language.
+     *
+     * @param {string|null} [language=null] Language for names, with English as the
+     *   fallback.
+     * @returns {FittingResolver} `Resolve` and `Classify` bound to the language.
+     */
     Resolver(language = null)
     {
         return {
@@ -187,7 +217,17 @@ export class CjsToolFitting
         };
     }
 
-    /** A localized type name to its type, or null when the source has no such name. */
+    /**
+     * A localized type name to its type, or null when the source has no such name.
+     *
+     * Looks in the language asked for first, then in English. Only published
+     * types are found.
+     *
+     * @param {string} name The type name.
+     * @param {string|null} [language=null] The language to look in first.
+     * @returns {Promise<{typeID: number, name: string}|null>} The type ID and the
+     *   trimmed name, or null.
+     */
     async Resolve(name, language = null)
     {
         const wanted = String(name ?? "").trim();
@@ -207,7 +247,16 @@ export class CjsToolFitting
         return null;
     }
 
-    /** What a type is and where it goes, or null when it is not in this source. */
+    /**
+     * What a type is and where it goes, or null when it is not in this source.
+     *
+     * Results are cached per type and language.
+     *
+     * @param {number|string} typeID The type to classify.
+     * @param {string|null} [language=null] Language for the name.
+     * @returns {Promise<{typeID: number, name: string|null, groupID: number|null, category: string|null, slot: string|null}|null>}
+     *   The frozen classification, or null for an invalid or unknown type.
+     */
     async Classify(typeID, language = null)
     {
         const id = Number(typeID);
@@ -242,7 +291,13 @@ export class CjsToolFitting
         return result;
     }
 
-    /** The slot a type occupies, from the effect it carries. */
+    /**
+     * The slot a type occupies, from the effect it carries.
+     *
+     * @param {number} typeID The type whose `typeDogma` effects are read.
+     * @returns {Promise<string|null>} A value of `SLOT_EFFECTS`, or null when the
+     *   type carries no slot effect.
+     */
     async #Slot(typeID)
     {
         const effects = await this.#SlotEffects();
@@ -258,7 +313,11 @@ export class CjsToolFitting
         return null;
     }
 
-    /** Effect ID to slot, resolved from the source's own effect names. */
+    /**
+     * Effect ID to slot, resolved from the source's own effect names.
+     *
+     * @returns {Promise<Map<number, string>>} Slot by effect ID, read once and held.
+     */
     async #SlotEffects()
     {
         if (this.#slotEffects) return this.#slotEffects;
@@ -288,7 +347,11 @@ export class CjsToolFitting
         return effects;
     }
 
-    /** Group ID to category ID, read once. */
+    /**
+     * Group ID to category ID, read once.
+     *
+     * @returns {Promise<Map<number, number>>} Category ID by group ID.
+     */
     async #Categories()
     {
         if (this.#categories) return this.#categories;
@@ -319,6 +382,9 @@ export class CjsToolFitting
      * Unpublished types are excluded because they are where the name collisions
      * live - retired duplicates that would shadow the real type of the same
      * name. Nothing unpublished can be in a fit anyway.
+     *
+     * @param {string} language The language whose names are indexed.
+     * @returns {Promise<Map<string, number>>} Type ID by name, held per language.
      */
     async #NameIndex(language)
     {
@@ -359,6 +425,10 @@ export class CjsToolFitting
     /**
      * Reads one table record and returns its payload without the source
      * envelope.
+     *
+     * @param {string} table The SDE table name.
+     * @param {number|string} id The record key.
+     * @returns {Promise<object|null>} The row's payload, or null when absent.
      */
     async #Row(table, id)
     {

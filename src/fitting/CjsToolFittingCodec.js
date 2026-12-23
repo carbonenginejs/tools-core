@@ -50,6 +50,16 @@
 
 import { FlagForSlot } from "./CjsToolFittingFlags.js";
 
+/**
+ * The resolver the caller injects, as described above.
+ *
+ * @typedef {object} FittingResolver
+ * @property {function(string): Promise<{typeID: number, name: string}|null>} Resolve A
+ *   localized type name to its type, or null when there is no such name.
+ * @property {function(number): Promise<{slot: string|null, category: string|null, name: string|null}|null>} Classify
+ *   A type to its slot, category and name, or null when it is unknown.
+ */
+
 /** Where an item sits. `null` when it is not fitted to a slot at all. */
 export const FITTING_SLOTS = Object.freeze([ "high", "medium", "low", "rig", "subsystem", "service" ]);
 
@@ -77,6 +87,18 @@ const OFFLINE_SUFFIX = /\s*\/offline$/iu;
  * Throws on input it cannot read rather than returning an empty fit: a fitting
  * that silently loses its modules looks like a valid fit of an empty hull, and
  * the caller would show it as one.
+ *
+ * A chat link and a bare DNA string go to `ParseDna`; anything else is read as
+ * EFT.
+ *
+ * @param {string} text Fitting text: a chat link, a DNA string or EFT.
+ * @param {FittingResolver} resolver Names to types, and types to their `slot`,
+ *   `category` and `name`.
+ * @param {object} [options={}] Passed on to the reader; the DNA reader takes
+ *   `name` and `kind` from it, and a chat link supplies both.
+ * @returns {Promise<object>} The normalized record: `source`, `name`,
+ *   `description`, `shipTypeID`, `shipName` and `items`.
+ * @throws {TypeError} When the text is empty or cannot be read.
  */
 export async function ParseFitting(text, resolver, options = {})
 {
@@ -102,6 +124,15 @@ export async function ParseFitting(text, resolver, options = {})
  * Section boundaries are ignored on purpose - see the note at the top. Empty
  * groups are skipped rather than treated as an error, because a fit with no
  * rigs is written with the section simply absent.
+ *
+ * @param {string} text The DNA string.
+ * @param {FittingResolver} resolver Types to their `slot`, `category` and `name`.
+ * @param {object} [options={}] Reader options.
+ * @param {string} [options.kind="dna"] The `source.kind` to record.
+ * @param {string|null} [options.name=null] The fit's name.
+ * @returns {Promise<object>} The normalized record: `source`, `name`,
+ *   `description`, `shipTypeID`, `shipName` and `items`.
+ * @throws {TypeError} When the ship type, a module or a quantity is malformed.
  */
 export async function ParseDna(text, resolver, options = {})
 {
@@ -152,6 +183,16 @@ export async function ParseDna(text, resolver, options = {})
  * so a paste with mangled spacing still reads correctly. What the sections
  * would give is ordering within a slot, and EFT does not carry a reliable
  * position anyway once empty slots are omitted.
+ *
+ * @param {string} text EFT text, beginning with its `[Hull, Name]` header.
+ * @param {FittingResolver} resolver Names to types, and types to their `slot`,
+ *   `category` and `name`.
+ * @param {object} [options={}] Unused; accepted so every reader takes the same
+ *   arguments.
+ * @returns {Promise<object>} The normalized record: `source`, `name`,
+ *   `description`, `shipTypeID`, `shipName` and `items`.
+ * @throws {TypeError} When the header is missing, or the hull or an item names an
+ *   unknown type.
  */
 export async function ParseEft(text, resolver, options = {})
 {
@@ -270,6 +311,9 @@ async function Normalize(parsed, resolver)
  * not emitted, because a reader cannot use them - the two trailing colons are
  * kept because every DNA string in the wild carries them and some readers
  * expect the terminator.
+ *
+ * @param {{shipTypeID: number, items: Array<object>}} record A fitting record.
+ * @returns {string} The DNA string, ending in `::`.
  */
 export function FormatDna(record)
 {
@@ -292,7 +336,15 @@ export function FormatDna(record)
     return `${parts.join(":")}::`;
 }
 
-/** Writes the record as a chat link, which is DNA plus a display name. */
+/**
+ * Writes the record as a chat link, which is DNA plus a display name.
+ *
+ * @param {{name: string|null, shipName: string|null, shipTypeID: number, items: Array<object>}} record
+ *   A fitting record.
+ * @param {string|null} [name=null] The link text; the record's name, then its
+ *   ship name, then `Fitting` when absent.
+ * @returns {string} The `<url=fitting:...>` link.
+ */
 export function FormatChatLink(record, name = null)
 {
     const label = name ?? record.name ?? record.shipName ?? "Fitting";
@@ -306,6 +358,10 @@ export function FormatChatLink(record, name = null)
  * Needs names, so an item the resolver could not name is written by type ID in
  * angle brackets rather than omitted - a fit that silently loses a module on
  * export is worse than one that is visibly incomplete.
+ *
+ * @param {{name: string|null, shipName: string|null, shipTypeID: number, items: Array<object>}} record
+ *   A fitting record.
+ * @returns {string} The EFT text, lines joined with `\n`.
  */
 export function FormatEft(record)
 {
@@ -339,7 +395,13 @@ export function FormatEft(record)
     return lines.join("\n");
 }
 
-/** The record plus every wire form, which is what a caller usually wants. */
+/**
+ * The record plus every wire form, which is what a caller usually wants.
+ *
+ * @param {object} record A fitting record.
+ * @returns {object} A copy of the record with `formats.dna`, `formats.chatLink`
+ *   and `formats.eft` added.
+ */
 export function FormatAll(record)
 {
     return {
