@@ -69,15 +69,16 @@ export class CjsToolBuildCache
      * recently used; `delete` and `clear` drop entries without closing them.
      * Only retirement by this cache calls `close`.
      *
+     * @template T Value each entry holds; it may be a promise.
      * @param {string} name Name reported in `GetStats`.
      * @param {function(string): Array<string>} identity Maps an entry key to its
      *   `[target, build]` pair.
      * @param {object} [options={}] Ownership options.
-     * @param {function(*): (void|Promise<void>)|null} [options.close=null]
+     * @param {function(Awaited<T>): (void|Promise<void>)|null} [options.close=null]
      *   Closes an entry's value, after awaiting it, when its build is retired.
      * @param {boolean} [options.dependent=false] Cleared whenever any closable
      *   value is retired, because its values may hold closed ones.
-     * @returns {Map<string, *>} The registered map.
+     * @returns {Map<string, T>} The registered map.
      */
     CreateMap(name, identity, { close = null, dependent = false } = {})
     {
@@ -128,7 +129,7 @@ export class CjsToolBuildCache
      * requested build is renamed to the actual build. Does nothing for a map
      * this cache did not create or a key it does not hold.
      *
-     * @param {Map<string, *>} map A map from `CreateMap`.
+     * @param {Map<string, unknown>} map A map from `CreateMap`.
      * @param {string} key Entry key.
      * @param {string} target Actual target id.
      * @param {string|number} build Actual build.
@@ -442,7 +443,7 @@ export class CjsToolBuildCache
      * @param {Set<string>} keys `[target, build]` JSON keys of the builds to
      *   retire.
      * @returns {Promise<void>} Settles when every close has finished.
-     * @throws {*} The first close failure, after every close has run.
+     * @throws {unknown} The first close failure, after every close has run.
      */
     async #Retire(keys)
     {

@@ -1,3 +1,5 @@
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 /** Stable internal failure emitted by the bounded network boundary. */
 export class CjsToolBoundedFetchError extends Error
 {
@@ -10,7 +12,7 @@ export class CjsToolBoundedFetchError extends Error
      *   `request_timeout`, `invalid_response` or `response_too_large`.
      * @param {string} message Human-readable message.
      * @param {object} [options={}] Error options.
-     * @param {*} [options.cause] Underlying cause, passed to `Error`.
+     * @param {unknown} [options.cause] Underlying cause, passed to `Error`.
      */
     constructor(code, message, { cause = undefined } = {})
     {
@@ -290,7 +292,7 @@ export class CjsToolBoundedFetch
      *   messages.
      * @param {number} [options.timeoutMs] Deadline for the body read.
      * @param {AbortSignal} [options.signal] Caller cancellation.
-     * @returns {Promise<*>} The parsed JSON value.
+     * @returns {Promise<JsonValue>} The parsed JSON value.
      * @throws {TypeError} When `maxBytes` is invalid.
      * @throws {CjsToolBoundedFetchError} When the read is cancelled, times out
      *   or is too large, the body is not valid JSON, or there is no readable
