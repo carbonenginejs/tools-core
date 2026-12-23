@@ -1,12 +1,26 @@
 import { NextCheckDelay } from "./build/CjsToolBuildSchedule.js";
 
-/** Reports whether a value is represented solely by decimal build digits. */
+/**
+ * Reports whether a value is represented solely by decimal build digits once
+ * converted to a string and trimmed.
+ *
+ * @param {?(string|number)} value Build reference; null and undefined are not exact.
+ * @returns {boolean} True when the value is an exact numeric build.
+ */
 export function isExactBuild(value)
 {
     return /^\d+$/u.test(String(value ?? "").trim());
 }
 
-/** Validates an exact build reference and returns its canonical decimal string. */
+/**
+ * Validates an exact build reference and returns its canonical decimal string.
+ *
+ * @param {?(string|number)} value Build reference.
+ * @param {object} [options={}] Validation options.
+ * @param {string} [options.message] Error message to throw in place of the default one.
+ * @returns {string} The trimmed decimal build string.
+ * @throws {TypeError} When the value is not an exact numeric build.
+ */
 export function normalizeExactBuild(value, options = {})
 {
     const build = String(value ?? "").trim();
@@ -22,6 +36,12 @@ export function normalizeExactBuild(value, options = {})
 /**
  * Validates an exact build reference and returns it as a non-negative safe
  * integer.
+ *
+ * @param {string|number} value Build reference, converted with `Number`.
+ * @param {object} [options={}] Validation options.
+ * @param {string} [options.message] Error message to throw in place of the default one.
+ * @returns {number} The build number.
+ * @throws {TypeError} When the value is not a non-negative safe integer.
  */
 export function normalizeExactBuildNumber(value, options = {})
 {
@@ -35,7 +55,14 @@ export function normalizeExactBuildNumber(value, options = {})
     return build;
 }
 
-/** Requires a non-null, non-array object and returns it unchanged. */
+/**
+ * Requires a non-null, non-array object and returns it unchanged.
+ *
+ * @param {*} value Value to check.
+ * @param {string} label Name of the value, used in the error message.
+ * @returns {object} The value.
+ * @throws {TypeError} When the value is not a non-null, non-array object.
+ */
 export function requireObject(value, label)
 {
     if (!value || typeof value !== "object" || Array.isArray(value))
@@ -46,13 +73,24 @@ export function requireObject(value, label)
     return value;
 }
 
-/** Normalizes absent and empty values to null while stringifying supplied values. */
+/**
+ * Normalizes absent and empty values to null while stringifying supplied values.
+ *
+ * @param {*} value Value to normalize.
+ * @returns {?string} Null for undefined, null or the empty string; otherwise the value as a string.
+ */
 export function optionalString(value)
 {
     return value === undefined || value === null || value === "" ? null : String(value);
 }
 
-/** Joins a base URL and relative path with exactly one separating slash. */
+/**
+ * Joins a base URL and relative path with exactly one separating slash.
+ *
+ * @param {string} baseUrl Base URL; trailing slashes are dropped.
+ * @param {string} relativePath Relative path; leading slashes are dropped.
+ * @returns {string} The joined URL.
+ */
 export function joinUrl(baseUrl, relativePath)
 {
     return `${String(baseUrl).replace(/\/+$/u, "")}/${String(relativePath).replace(/^\/+/, "")}`;
@@ -61,6 +99,11 @@ export function joinUrl(baseUrl, relativePath)
 /**
  * Recursively freezes an object graph while safely retaining repeated
  * references.
+ *
+ * @template T
+ * @param {T} value Value to freeze; a primitive is returned unchanged.
+ * @param {Set<object>} [seen=new Set()] Objects already visited, so cycles and shared nodes are frozen once.
+ * @returns {T} The same value, frozen when it is an object.
  */
 export function freezeData(value, seen = new Set())
 {
@@ -79,7 +122,13 @@ export function freezeData(value, seen = new Set())
     return Object.freeze(value);
 }
 
-/** Rejects an absent or unsuccessful fetch response with URL and status context. */
+/**
+ * Rejects an absent or unsuccessful fetch response with URL and status context.
+ *
+ * @param {?Response} response Fetch response, or null when there is none.
+ * @param {string} url Requested URL, used in the error message.
+ * @throws {Error} When the response is absent or not `ok`.
+ */
 export function assertOkResponse(response, url)
 {
     if (!response?.ok)
@@ -88,7 +137,12 @@ export function assertOkResponse(response, url)
     }
 }
 
-/** Copies the visible byte window into a standalone ArrayBuffer. */
+/**
+ * Copies the visible byte window into a standalone ArrayBuffer.
+ *
+ * @param {Uint8Array} bytes Bytes to copy; only the view's window is copied.
+ * @returns {ArrayBuffer} A new buffer holding exactly those bytes.
+ */
 export function toArrayBuffer(bytes)
 {
     const buffer = Buffer.from(bytes);
@@ -104,13 +158,25 @@ export function toArrayBuffer(bytes)
  *
  * It moved so the build authority owns it, not because it was wrong: 09:00-12:00
  * UTC bracketed the real window, which is 11:00-12:00 EVE time (UTC).
+ *
+ * @param {number} [value=Date.now()] Observation time, in epoch milliseconds.
+ * @returns {number} Milliseconds before upstream is asked again.
+ * @throws {TypeError} When the time is not a finite number.
  */
 export function getEveLatestBuildCacheTTL(value = Date.now())
 {
     return NextCheckDelay({ now: Number(value) });
 }
 
-/** Converts a plain generated JSON tree to upstream-style snake_case keys. */
+/**
+ * Converts a plain generated JSON tree to upstream-style snake_case keys,
+ * recursing through arrays and objects; `IDs` becomes `ids` and digit runs
+ * are split off with underscores.
+ *
+ * @param {*} value JSON value; primitives are returned unchanged.
+ * @returns {*} A new tree with snake_case keys.
+ * @throws {Error} When two keys of one object convert to the same snake_case key.
+ */
 export function toSnakeCaseValue(value)
 {
     if (Array.isArray(value))
