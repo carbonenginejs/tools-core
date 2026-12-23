@@ -6,6 +6,54 @@ const PLAN_SCHEMA = "carbon.tools-prefetch.plan";
 const REPORT_SCHEMA = "carbon.tools-prefetch.report";
 const SCHEMA_VERSION = 1;
 
+/** @typedef {import("../indexing/CjsToolIndex.js").CjsToolIndex} CjsToolIndex */
+
+/**
+ * A named acquisition profile.
+ *
+ * @typedef {object} CjsToolPrefetchProfile
+ * @property {string} name Unique profile name; lower-cased on registration.
+ * @property {function(object): (Array<string|{logicalPath: string, indexName?: string}>|Promise<Array<string|{logicalPath: string, indexName?: string}>>)} Resolve
+ *   Returns the exact paths the profile needs for the resolved build identity
+ *   `{ target, game, provider, buildRef, build, client }`.
+ */
+
+/**
+ * An immutable exact-path plan, as `CjsToolPrefetch.Plan` returns it.
+ *
+ * @typedef {object} CjsToolPrefetchPlan
+ * @property {string} schema `carbon.tools-prefetch.plan`.
+ * @property {number} schemaVersion Plan schema version.
+ * @property {string} target Target id.
+ * @property {string} game Game name.
+ * @property {string} provider Provider id.
+ * @property {string} buildRef Build reference that was resolved.
+ * @property {string} build Exact build.
+ * @property {string|null} client Client id, or null.
+ * @property {Array<string>} profiles Selected profile names, sorted.
+ * @property {Array<{logicalPath: string, indexName: (string|null), profiles: Array<string>}>} requirements
+ *   Each required path once, sorted by path then index, with the profiles
+ *   that named it.
+ */
+
+/**
+ * The outcome of one prefetch, as `CjsToolPrefetch.Prefetch` returns it.
+ *
+ * @typedef {object} CjsToolPrefetchReport
+ * @property {string} schema `carbon.tools-prefetch.report`.
+ * @property {number} schemaVersion Report schema version.
+ * @property {string} target Target id.
+ * @property {string} game Game name.
+ * @property {string} provider Provider id.
+ * @property {string} buildRef Build reference that was resolved.
+ * @property {string} build Exact build.
+ * @property {string|null} client Client id, or null.
+ * @property {Array<string>} profiles Selected profile names.
+ * @property {{total: number, cacheHits: number, acquired: number, byteLength: number}} resources
+ *   Planned resources, how many were already cached, how many were
+ *   downloaded, and their total size.
+ */
+
 /**
  * Plans and acquires exact-build resource sets supplied by named profiles.
  *
@@ -35,6 +83,17 @@ export class CjsToolPrefetch
     /**
      * Validates index and target services and installs a unique set of named
      * acquisition profiles.
+     *
+     * @param {object} [options={}] Services and profiles.
+     * @param {CjsToolIndex} options.indexes Index service; anything with
+     *   `ResolveTargetBuild` and `OpenTarget` is accepted.
+     * @param {Array<CjsToolPrefetchProfile>} [options.profiles=[]] Profiles to
+     *   register.
+     * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()]
+     *   Public targets.
+     * @throws {TypeError} When `indexes` lacks those methods, `profiles` is not
+     *   an array, `targets` is not a `CjsToolTargetRegistry`, or a profile has
+     *   an invalid or repeated name or no `Resolve`.
      */
     constructor({
         indexes,
@@ -89,13 +148,36 @@ export class CjsToolPrefetch
         Object.freeze(this);
     }
 
-    /** Lists registered profile names in deterministic order. */
+    /**
+     * Lists registered profile names in deterministic order.
+     *
+     * @returns {ReadonlyArray<string>} Profile names, sorted, frozen.
+     */
     ListProfiles()
     {
         return Object.freeze([ ...this.#profiles.keys() ].sort());
     }
 
-    /** Resolves a friendly build once and creates an immutable exact-path plan. */
+    /**
+     * Resolves a friendly build once and creates an immutable exact-path plan.
+     *
+     * Nothing is fetched. Each selected profile resolves its paths for the
+     * build; a path several profiles name is planned once.
+     *
+     * @param {object} [options={}] Plan selection.
+     * @param {string} [options.target=this.#targets.defaultTarget] Public
+     *   target id.
+     * @param {string|number} [options.build="latest"] Build reference.
+     * @param {string} [options.client] Client; defaults to the target's.
+     * @param {Array<string>|string} [options.profiles] Profile names, as an
+     *   array or comma-separated; every registered profile when absent.
+     * @returns {Promise<CjsToolPrefetchPlan>} The deep-frozen plan.
+     * @throws {TypeError} When no profile is selected, a name is invalid, a
+     *   profile does not resolve to an array, or a requirement is not an exact
+     *   `app:/` or `res:/` path.
+     * @throws {Error} When a profile or the target is unknown, or the build
+     *   cannot be resolved.
+     */
     async Plan({
         target = this.#targets.defaultTarget,
         build = "latest",
@@ -178,7 +260,22 @@ export class CjsToolPrefetch
         });
     }
 
-    /** Acquires a planned resource set through the normal validated index cache. */
+    /**
+     * Acquires a planned resource set through the normal validated index cache.
+     *
+     * @param {object} [options={}] Plan selection, as `Plan` takes it, plus
+     *   acquisition options.
+     * @param {number} [options.concurrency=4] Parallel fetches, 1 to 64.
+     * @param {boolean} [options.refresh] Downloads even when a payload is
+     *   cached.
+     * @param {function(object): (void|Promise<void>)} [options.onProgress]
+     *   Awaited after each file with `{ completed, total, logicalPath,
+     *   indexName, profiles, cacheHit, byteLength }`.
+     * @returns {Promise<CjsToolPrefetchReport>} The deep-frozen report.
+     * @throws {TypeError} When the concurrency or callback is invalid, the plan
+     *   is invalid, or a fetch reports no valid byte length.
+     * @throws {Error} When planning or a fetch fails.
+     */
     async Prefetch(options = {})
     {
         const concurrency = NormalizeConcurrency(options.concurrency ?? 4);
@@ -262,7 +359,18 @@ export class CjsToolPrefetch
         });
     }
 
-    /** Creates a one-use executor and acquires its selected profiles. */
+    /**
+     * Creates a one-use executor and acquires its selected profiles.
+     *
+     * @param {object} [options={}] Services, profiles, and `Prefetch` options.
+     * @param {CjsToolIndex} options.indexes Index service.
+     * @param {Array<CjsToolPrefetchProfile>} [options.registeredProfiles=[]]
+     *   Profiles to register.
+     * @param {CjsToolTargetRegistry} [options.targets] Public targets; a new
+     *   registry when absent.
+     * @returns {Promise<CjsToolPrefetchReport>} The deep-frozen report.
+     * @throws {Error} When construction or the prefetch fails.
+     */
     static async prefetch({
         indexes,
         registeredProfiles = [],
