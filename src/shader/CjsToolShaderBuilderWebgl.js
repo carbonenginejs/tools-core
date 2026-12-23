@@ -10,6 +10,9 @@ export class CjsToolShaderBuilderWebgl extends CjsToolShaderBuilder
     /**
      * Specializes the shared shader pipeline for the runtime WebGL format and
      * the effect.webgl2 output profile.
+     *
+     * @param {object} [options={}] Builder configuration, as `CjsToolShaderBuilder` takes it; the backend and format
+     * package are fixed to WebGL.
      */
     constructor(options = {})
     {

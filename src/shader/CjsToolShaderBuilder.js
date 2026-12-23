@@ -9,6 +9,9 @@ import { CjsToolShaderTargetRegistry } from "./CjsToolShaderTargetRegistry.js";
 import { CjsToolTargetRegistry } from "../target/CjsToolTargetRegistry.js";
 import * as utils from "../utils.js";
 
+/** @typedef {import("./CjsToolShaderTarget.js").CjsToolShaderTarget} CjsToolShaderTarget */
+/** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
+
 const BuilderVersion = "0.1.0";
 
 /**
@@ -67,6 +70,20 @@ export class CjsToolShaderBuilder
     /**
      * Configures one backend builder with its format adapter, target registries,
      * indexes, and overlay store.
+     *
+     * @param {object} options Builder configuration.
+     * @param {string} options.backend Backend name, `webgl` or `webgpu`.
+     * @param {string} options.formatPackage Package the format adapter is imported from.
+     * @param {string} options.formatExport Named export of that package holding the adapter.
+     * @param {?object} [options.format=null] Format adapter with `buildEffect` and `inspect`; imported on first use
+     * when null.
+     * @param {?object} [options.index=null] Index source with `ResolveTargetBuild` and `OpenTarget`, such as
+     * `CjsToolIndex`; needed unless every build injects its source.
+     * @param {?CjsToolIndexOverlayStore} [options.overlays=null] Overlay store the output is installed into.
+     * @param {CjsToolShaderTargetRegistry} [options.shaderTargets=new CjsToolShaderTargetRegistry()] Shader target
+     * registry.
+     * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()] Public target registry.
+     * @throws {TypeError} When a registry or the overlay store has the wrong type.
      */
     constructor({
         backend,
@@ -425,7 +442,17 @@ export class CjsToolShaderBuilder
         }
     }
 
-    /** Opens an injected or indexed shader source at a validated exact build. */
+    /**
+     * Opens an injected or indexed shader source at a validated exact build.
+     * An injected source answers `latest` with its own build.
+     *
+     * @param {CjsToolShaderTarget} shaderTarget Shader target being built.
+     * @param {string|number} build Exact build, or `latest`.
+     * @param {?object} injectedSource Caller-supplied indexed source, or null to open one through the index.
+     * @returns {Promise<{source: object, exactBuild: string}>} The source and its exact build.
+     * @throws {TypeError} When the build is not exact, or no index source is configured.
+     * @throws {Error} When the source's identity does not match the shader target.
+     */
     async #OpenSource(shaderTarget, build, injectedSource)
     {
         if (injectedSource)
@@ -458,6 +485,15 @@ export class CjsToolShaderBuilder
     /**
      * Selects and deterministically orders the shader resource resolutions
      * included in a build.
+     *
+     * @param {object} source Indexed source with `Match` and `Resolve`.
+     * @param {CjsToolShaderTarget} shaderTarget Shader target being built.
+     * @param {object} options Build options.
+     * @param {object[]} [options.resolutions] Resolutions to use as given.
+     * @param {string[]} [options.sourcePaths] Source paths to resolve; every supported path when absent.
+     * @param {string[]} [options.qualityTiers] Quality tiers to keep; all when absent.
+     * @returns {object[]} The selected resolutions, sorted by logical path.
+     * @throws {Error} When nothing is selected.
      */
     #ResolveSources(source, shaderTarget, options)
     {
@@ -497,7 +533,22 @@ export class CjsToolShaderBuilder
 
     /**
      * Reads, translates, validates, and stages one resolved shader artifact with
-     * its report entry.
+     * its report entry. A failure is reported in the entry, not thrown.
+     *
+     * @param {object} context Entry inputs.
+     * @param {object} context.source Indexed source the effect is fetched from.
+     * @param {object} context.resolution Index resolution of the source effect.
+     * @param {{sourcePath: string, outputPath: string}} context.entry Catalog entry.
+     * @param {CjsToolShaderTarget} context.shaderTarget Shader target being built.
+     * @param {CjsToolTarget} context.toolTarget Public target the sources come from.
+     * @param {string} context.exactBuild Exact build.
+     * @param {object} context.format Format adapter.
+     * @param {object} context.options Build options, with `reuseTranslations` and `overlays` resolved.
+     * @param {string} context.qualificationLevel Qualification level required.
+     * @param {string} context.stageDirectory Directory the output is staged in.
+     * @param {object[]} context.staged Staged overlay rows; the output's row is appended.
+     * @returns {Promise<Readonly<object>>} The report entry, with its `qualified`, `generated`, `unsupported` or
+     * `failed` status.
      */
     async #BuildEntry({
         source,
@@ -689,7 +740,14 @@ export class CjsToolShaderBuilder
         }
     }
 
-    /** Creates the versioned report for a catalog-only shader target inspection. */
+    /**
+     * Creates the versioned report for a catalog-only shader target inspection.
+     *
+     * @param {CjsToolShaderTarget} shaderTarget Shader target inspected.
+     * @param {object} catalog Catalog from `CreateCatalogFromResolutions`.
+     * @param {string} qualificationLevel Qualification level that a build would require.
+     * @returns {object} The `carbon.shader-build-report` with `catalog` status.
+     */
     #CreateCatalogReport(shaderTarget, catalog, qualificationLevel)
     {
         return {
@@ -717,6 +775,16 @@ export class CjsToolShaderBuilder
     /**
      * Summarizes a completed backend build with exact identity, qualification,
      * and per-entry outcomes.
+     *
+     * @param {object} context Report inputs.
+     * @param {CjsToolShaderTarget} context.shaderTarget Shader target built.
+     * @param {CjsToolTarget} context.toolTarget Public target the sources came from.
+     * @param {string} context.exactBuild Exact build.
+     * @param {object[]} context.entries Report entries, in catalog order.
+     * @param {?(string|number|Date)} context.generatedAt Generation time, or null.
+     * @param {object} context.format Format adapter.
+     * @param {string} context.qualificationLevel Qualification level required.
+     * @returns {object} The `carbon.shader-build-report`, `complete` only when every entry qualified.
      */
     #CreateReport({
         shaderTarget,
@@ -768,7 +836,19 @@ export class CjsToolShaderBuilder
 
     /**
      * Returns a completed entry when this translation is already stored, or
-     * null when it has to be built.
+     * null when it has to be built. A reused payload is staged like a new one.
+     *
+     * @param {object} context Reuse inputs.
+     * @param {object} context.resolution Index resolution of the source effect.
+     * @param {{sourcePath: string, outputPath: string}} context.entry Catalog entry.
+     * @param {CjsToolShaderTarget} context.shaderTarget Shader target being built.
+     * @param {string} context.exactBuild Exact build.
+     * @param {object} context.options Build options; reuse needs `reuseTranslations` true and an overlay store.
+     * @param {string} context.qualificationLevel Qualification level required.
+     * @param {string} context.stageDirectory Directory the output is staged in.
+     * @param {object[]} context.staged Staged overlay rows; the output's row is appended.
+     * @param {object} context.base Report fields shared by every outcome.
+     * @returns {Promise<?Readonly<object>>} The `qualified` report entry, or null when nothing is stored.
      */
     async #ReuseStoredTranslation({
         resolution,
@@ -832,6 +912,19 @@ export class CjsToolShaderBuilder
     /**
      * Publishes staged shader artifacts and their index as an exact-build
      * generated overlay.
+     *
+     * @param {object} context Installation inputs.
+     * @param {CjsToolShaderTarget} context.shaderTarget Shader target built.
+     * @param {CjsToolTarget} context.toolTarget Public target the sources came from.
+     * @param {string} context.exactBuild Exact build.
+     * @param {string} context.overlayName Name of the staged artifact.
+     * @param {object} context.report Build report, with its `reportSha256`.
+     * @param {string} context.sourceDirectory Directory holding the staged files.
+     * @param {object[]} context.staged Staged overlay rows.
+     * @param {object} context.options Build options; `installOverlay` false skips installation and
+     * `replaceOverlay` true replaces rather than revises.
+     * @returns {Promise<?object>} The overlay manifest, marked `reused` when nothing changed, or null when not
+     * installed.
      */
     async #InstallOverlay({
         shaderTarget,
@@ -894,7 +987,12 @@ export class CjsToolShaderBuilder
             : result;
     }
 
-    /** Lazily imports and caches the backend format adapter: the package's `formatExport` named export. */
+    /**
+     * Lazily imports and caches the backend format adapter: the package's `formatExport` named export.
+     *
+     * @returns {Promise<object>} The format adapter.
+     * @throws {TypeError} When the adapter has no `buildEffect` or `inspect`.
+     */
     async #LoadFormat()
     {
         if (!this.#format)

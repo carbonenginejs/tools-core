@@ -1,7 +1,22 @@
 import { CjsToolIndexEntry } from "../indexing/CjsToolIndexEntry.js";
 import { CjsToolShaderTargetRegistry } from "./CjsToolShaderTargetRegistry.js";
 
-/** Builds a deterministic exact-build source inventory for one shader target. */
+/**
+ * Builds a deterministic exact-build source inventory for one shader target.
+ * Only index entries the target supports are kept, each with its planned
+ * output path and storage record.
+ *
+ * @param {object} [options={}] Inventory inputs.
+ * @param {string} options.shaderTarget Shader target identifier.
+ * @param {string|number} options.build Exact build the entries come from.
+ * @param {Array<CjsToolIndexEntry|object>} options.indexEntries Index entries of that build.
+ * @param {?(string|number|Date)} [options.generatedAt=null] Generation time, stored as an ISO string.
+ * @param {CjsToolShaderTargetRegistry} [options.shaderTargets=new CjsToolShaderTargetRegistry()] Registry the shader
+ * target is looked up in.
+ * @returns {Readonly<object>} The `carbon.shader-target-catalog` inventory.
+ * @throws {TypeError} When `indexEntries` is not an array, or the timestamp is invalid.
+ * @throws {Error} When the shader target is unknown, or no entry matches it.
+ */
 export function buildShaderTargetCatalog(
 {
     shaderTarget,

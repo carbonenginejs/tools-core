@@ -12,6 +12,20 @@ export class CjsToolShaderTarget
     /**
      * Validates and freezes one declarative shader build target and its
      * qualification policy.
+     *
+     * @param {object} data Shader target definition.
+     * @param {string} data.id Shader target identifier.
+     * @param {string} data.target Public game target the sources come from.
+     * @param {string} data.sourceProfile Source effect profile, such as `effect.dx11`.
+     * @param {string} data.outputProfile Compiled output profile; it must differ from the source profile.
+     * @param {string[]} data.qualityTiers Audited `sm_` quality tiers; the `sm_` prefix is optional.
+     * @param {string[]} data.sourceFamilies Source families the target covers.
+     * @param {{permutationMode?: string, sourceFamily: string}} data.selectionPolicy Permutation selection;
+     * `permutationMode` is `all` or `selected`.
+     * @param {{level: string, nativeComparison: string}} data.qualificationPolicy Qualification level and native
+     * comparison policy.
+     * @param {string} [data.overlay=data.outputProfile] Overlay name the output is installed under.
+     * @throws {TypeError} When `data` is not a plain object, a field is invalid, or the two profiles are equal.
      */
     constructor(data)
     {
@@ -40,7 +54,12 @@ export class CjsToolShaderTarget
         Object.freeze(this);
     }
 
-    /** Checks whether an exact source path belongs to this audited target. */
+    /**
+     * Checks whether an exact source path belongs to this audited target.
+     *
+     * @param {string} value Source logical path.
+     * @returns {boolean} True when `MapSourcePath` accepts the path.
+     */
     SupportsSourcePath(value)
     {
         try
@@ -54,7 +73,14 @@ export class CjsToolShaderTarget
         }
     }
 
-    /** Maps one source effect to the disjoint compiled output profile. */
+    /**
+     * Maps one source effect to the disjoint compiled output profile. The path
+     * must lie under the source profile and carry an audited quality tier.
+     *
+     * @param {string} value Source logical path.
+     * @returns {string} The matching path under the output profile.
+     * @throws {Error} When the path is invalid, outside the source profile, or of an unaudited quality tier.
+     */
     MapSourcePath(value)
     {
         const logicalPath = normalizeLogicalPath(value);
@@ -79,6 +105,16 @@ export class CjsToolShaderTarget
     /**
      * Catalogs exact source/output paths without performing conversion.
      * The format package remains the owner of effect generation.
+     *
+     * @param {string[]} sourcePaths Source logical paths; at least one, none repeated.
+     * @param {object} [options={}] Catalog options.
+     * @param {string|number} options.build Exact build the sources come from.
+     * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()] Registry the public target
+     * must support the `shader` library in.
+     * @returns {Readonly<object>} The target identity, profiles, policies, the build's overlay name, and the
+     * sorted `{ sourcePath, outputPath }` entries.
+     * @throws {TypeError} When there are no source paths, or the build is not exact.
+     * @throws {Error} When the target does not support shaders, a path repeats, or a path cannot be mapped.
      */
     CreateCatalog(sourcePaths, { build, targets = new CjsToolTargetRegistry() } = {})
     {
@@ -129,7 +165,20 @@ export class CjsToolShaderTarget
         });
     }
 
-    /** Catalogs index resolutions only after their target/build identity agrees. */
+    /**
+     * Catalogs index resolutions only after their target/build identity agrees.
+     * Every resolution must name this target's game target, game and provider,
+     * and all must share one exact build.
+     *
+     * @param {object[]} resolutions Index resolutions, at least one, each with `target`, `game`, `provider`,
+     * `build` and `logicalPath`.
+     * @param {object} [options={}] Catalog options.
+     * @param {CjsToolTargetRegistry} [options.targets=new CjsToolTargetRegistry()] Registry the public target
+     * must support the `shader` library in.
+     * @returns {Readonly<object>} The catalog, as `CreateCatalog` returns it.
+     * @throws {TypeError} When there are no resolutions, one is not an object, or a build is not exact.
+     * @throws {Error} When an identity does not match, the builds are mixed, or `CreateCatalog` rejects the paths.
+     */
     CreateCatalogFromResolutions(resolutions, { targets = new CjsToolTargetRegistry() } = {})
     {
         if (!Array.isArray(resolutions) || !resolutions.length)
@@ -178,6 +227,10 @@ export class CjsToolShaderTarget
     /**
      * Serializes the immutable target definition to its stable data
      * representation.
+     *
+     * @returns {{id: string, target: string, sourceProfile: string, outputProfile: string,
+     * qualityTiers: readonly string[], sourceFamilies: readonly string[], selectionPolicy: object,
+     * qualificationPolicy: object, overlay: string}} The normalized definition.
      */
     toJSON()
     {
@@ -197,6 +250,10 @@ export class CjsToolShaderTarget
     /**
      * Retains an existing target instance or validates a new one from plain
      * data.
+     *
+     * @param {CjsToolShaderTarget|object} value Shader target, or its definition.
+     * @returns {CjsToolShaderTarget} The shader target.
+     * @throws {TypeError} When the definition is invalid.
      */
     static from(value)
     {

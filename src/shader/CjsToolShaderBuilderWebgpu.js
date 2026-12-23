@@ -10,6 +10,9 @@ export class CjsToolShaderBuilderWebgpu extends CjsToolShaderBuilder
     /**
      * Specializes the shared shader pipeline for the effect.webgpu profile and the
      * runtime WebGPU format.
+     *
+     * @param {object} [options={}] Builder configuration, as `CjsToolShaderBuilder` takes it; the backend and format
+     * package are fixed to WebGPU.
      */
     constructor(options = {})
     {
