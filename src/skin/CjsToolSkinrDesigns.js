@@ -22,6 +22,70 @@
  */
 
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * One layout slot of a normalized design: a nanocoating, a pattern, or a slot
+ * that could not be read.
+ *
+ * @typedef {object} CjsToolSkinrSlot
+ * @property {number|null} slotId The cosmetic slot.
+ * @property {string|null} kind A `SKINR_SLOT_KINDS` value, or null when neither shape matched.
+ * @property {number|null} [componentId] The nanocoating or pattern component.
+ * @property {boolean} [mirrored] Patterns: whether the pattern is mirrored.
+ * @property {Array<boolean>} [projection] Patterns: whether it is projected onto each of the four
+ *   cosmetic slots, in slot order.
+ * @property {{position: (Array<number|null>|null), rotation: (Array<number|null>|null), scaling: (Array<number|null>|null)}} [transform]
+ *   Patterns: the pattern's placement.
+ * @property {JsonValue} [unread] The configuration as ESI sent it, when neither shape matched.
+ */
+
+/**
+ * A SKINR design, normalized.
+ *
+ * @typedef {object} CjsToolSkinrDesign
+ * @property {string|null} id The design's id.
+ * @property {string|null} name The design's name.
+ * @property {string|null} line The design's line.
+ * @property {number|null} creatorId The character who made it.
+ * @property {number|null} shipTypeId The hull it is for.
+ * @property {number|null} tierLevel Its tier.
+ * @property {string|null} patternBlendMode The blend mode, as ESI sent it.
+ * @property {Array<CjsToolSkinrSlot>} slots The layout's slots.
+ */
+
+/**
+ * A listing price: ISK, PLEX, or a price that could not be read.
+ *
+ * @typedef {object} CjsToolSkinrPrice
+ * @property {string|null} kind A `SKINR_PRICE_KINDS` value, or null when neither shape matched.
+ * @property {number|null} [value] The price; ISK as ESI sent it.
+ * @property {JsonValue} [unread] The price as ESI sent it, when neither shape matched.
+ */
+
+/**
+ * A Paragon Hub listing, normalized.
+ *
+ * @typedef {object} CjsToolSkinrListing
+ * @property {string|null} id The listing's id.
+ * @property {string|null} skinrId The design it advertises.
+ * @property {number|null} sellerId The character selling it.
+ * @property {number|null} quantity How many are offered.
+ * @property {string|null} state The listing's state.
+ * @property {string|null} created When it was created, as ESI sent it.
+ * @property {string|null} expires When it expires, as ESI sent it.
+ * @property {string|null} lastModified When it last changed, as ESI sent it.
+ * @property {CjsToolSkinrPrice|null} price Its price, or null.
+ */
+
+/**
+ * One page of listings and its cursors.
+ *
+ * @typedef {object} CjsToolSkinrListingPage
+ * @property {Array<CjsToolSkinrListing>} listings The normalized listings.
+ * @property {{after: (string|null), before: (string|null)}} cursor The page's cursors.
+ */
+
 /** Every `oneOf` is normalized to a `kind` tag rather than a bag of optionals. */
 export const SKINR_SLOT_KINDS = Object.freeze({
     NANOCOATING: "nanocoating",
@@ -63,7 +127,7 @@ export class CjsToolSkinrDesigns
      * anyone. It is also effectively immutable: twelve months of client cache.
      *
      * @param {string} skinrId SKINR design id.
-     * @returns {Promise<object>} the normalized design
+     * @returns {Promise<CjsToolSkinrDesign>} the normalized design
      * @throws {TypeError} When the id is empty.
      */
     async GetSkinr(skinrId)
@@ -85,7 +149,7 @@ export class CjsToolSkinrDesigns
      * that stores a design stores this, and normalizes on the way out.
      *
      * @param {string} skinrId SKINR design id; trimmed.
-     * @returns {Promise<object>} the raw ESI design
+     * @returns {Promise<Object<string, JsonValue>>} the raw ESI design
      * @throws {TypeError} When the id is empty.
      */
     async FetchSkinrPayload(skinrId)
@@ -107,7 +171,7 @@ export class CjsToolSkinrDesigns
      * @param {string} [options.after] Cursor to read the listings newer than.
      * @param {string} [options.before] Cursor to read the listings older than.
      * @param {number} [options.limit] - 10..100, ESI defaults to 10
-     * @returns {Promise<{ listings: Array<object>, cursor: { after: ?string, before: ?string } }>} The normalized
+     * @returns {Promise<CjsToolSkinrListingPage>} The normalized
      *   listings and the page's cursors.
      * @throws {TypeError} When both `after` and `before` are given.
      */
@@ -155,7 +219,7 @@ export class CjsToolSkinrDesigns
      * @param {number} [options.limit=100] - page size; the maximum by default
      * @param {?string} [options.before=null] - resume point, from a stored page cursor
      * @param {number} [options.maxPages=1000] Most pages to read.
-     * @returns {AsyncGenerator<{ listings: Array<object>, cursor: object }>} Each page, as `ListParagonHub` returns
+     * @returns {AsyncGenerator<CjsToolSkinrListingPage>} Each page, as `ListParagonHub` returns
      *   it.
      */
     async *WalkParagonHub({ limit = 100, before = null, maxPages = 1000 } = {})
@@ -190,7 +254,7 @@ export class CjsToolSkinrDesigns
      * Deduplicated, because one design is commonly listed by several sellers and
      * fetching it twice spends budget for nothing.
      *
-     * @param {?Array<object>} listings Normalized listings.
+     * @param {?Array<CjsToolSkinrListing>} listings Normalized listings.
      * @param {Set<string>} [into=new Set()] Set the ids are added to.
      * @returns {Set<string>} The `into` set.
      */

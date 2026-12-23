@@ -48,6 +48,54 @@ import { resolveDataRoot } from "../cache/resolveDataRoot.js";
 import { CjsToolSkinrDesigns } from "./CjsToolSkinrDesigns.js";
 
 /** @typedef {import("../sde/CjsToolSdeDatabase.js").BetterSqlite3Database} BetterSqlite3Database */
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+/** @typedef {import("./CjsToolSkinrDesigns.js").CjsToolSkinrDesign} CjsToolSkinrDesign */
+/** @typedef {import("./CjsToolSkinrDesigns.js").CjsToolSkinrListing} CjsToolSkinrListing */
+
+/**
+ * A stored design, normalized, with when it was first and last observed.
+ *
+ * @typedef {CjsToolSkinrDesign & {firstSeen: string, lastSeen: string}} CjsToolSkinrStoredDesign
+ */
+
+/**
+ * A stored listing, with when it was observed.
+ *
+ * @typedef {CjsToolSkinrListing & {observedAt: string}} CjsToolSkinrObservedListing
+ */
+
+/**
+ * One card of the browsable hub: a listing joined to the design it advertises.
+ *
+ * @typedef {object} CjsToolSkinrCard
+ * @property {string} listingId The listing's id.
+ * @property {string|null} skinrId The design it advertises.
+ * @property {number|null} sellerId The character selling it.
+ * @property {number|null} quantity How many are offered.
+ * @property {string|null} state The listing's state.
+ * @property {{kind: string, value: (string|null)}|null} price The price as stored, its value as text.
+ * @property {string|null} created When it was created.
+ * @property {string|null} expires When it expires.
+ * @property {string} observedAt When it was last observed.
+ * @property {string} [sellerName] The seller's name, once resolved.
+ * @property {string|null} [name] The design's name; absent while the design has not been fetched.
+ * @property {string|null} [line] The design's line; absent while the design has not been fetched.
+ * @property {number|null} [shipTypeId] The design's hull; absent while the design has not been fetched.
+ * @property {number|null} [tierLevel] The design's tier; absent while the design has not been fetched.
+ * @property {number|null} [creatorId] The design's creator; absent while the design has not been fetched.
+ * @property {string} [creatorName] The creator's name, once resolved.
+ */
+
+/**
+ * A stored character name.
+ *
+ * @typedef {object} CjsToolSkinrCharacter
+ * @property {number} characterId The character.
+ * @property {string} name The character's name.
+ * @property {string|null} corporation The corporation's name when observed, or null.
+ * @property {string|null} alliance The alliance's name when observed, or null.
+ * @property {string} observedAt When it was observed.
+ */
 
 const DATABASE_SCHEMA = "carbon.skinr.sqlite";
 const DATABASE_VERSION = 1;
@@ -177,7 +225,7 @@ export class CjsToolSkinrStore
      * about our copy, and the newer read is the better evidence. `first_seen`
      * survives, because that one is ours to remember.
      *
-     * @param {object} payload - the design exactly as ESI sent it
+     * @param {Object<string, JsonValue>} payload - the design exactly as ESI sent it
      * @param {string} observedAt - ISO 8601, from the caller's clock
      * @throws {TypeError} When the design has no id, or the timestamp is empty.
      */
@@ -212,7 +260,7 @@ export class CjsToolSkinrStore
      * One stored design, normalized, or null when it has never been harvested.
      *
      * @param {string} skinrId SKINR design id.
-     * @returns {?object} The normalized design with its `firstSeen` and `lastSeen` timestamps, or null.
+     * @returns {?CjsToolSkinrStoredDesign} The normalized design with its `firstSeen` and `lastSeen` timestamps, or null.
      * @throws {TypeError} When the id is empty.
      */
     GetDesign(skinrId)
@@ -235,7 +283,7 @@ export class CjsToolSkinrStore
      * caller rendering a design wants this one, not `GetDesign`.
      *
      * @param {string} skinrId SKINR design id.
-     * @returns {?object} The raw ESI design, or null when it has never been harvested.
+     * @returns {?Object<string, JsonValue>} The raw ESI design, or null when it has never been harvested.
      * @throws {TypeError} When the id is empty.
      */
     GetDesignPayload(skinrId)
@@ -249,7 +297,7 @@ export class CjsToolSkinrStore
      * Every design harvested for one hull, newest observation first.
      *
      * @param {number|string} shipTypeId Hull type id.
-     * @returns {object[]} The normalized designs.
+     * @returns {Array<CjsToolSkinrDesign>} The normalized designs.
      */
     ListDesignsForShip(shipTypeId)
     {
@@ -283,7 +331,7 @@ export class CjsToolSkinrStore
      * change or a sell-out is visible at all. Re-recording the same listing at
      * the same instant is idempotent, so a retried page does not double-count.
      *
-     * @param {Array<object>} listings - normalized listings
+     * @param {Array<CjsToolSkinrListing>} listings - normalized listings
      * @param {string} observedAt - ISO 8601, one value for the whole page
      * @returns {number} rows appended
      * @throws {TypeError} When the timestamp is empty.
@@ -356,7 +404,7 @@ export class CjsToolSkinrStore
      * @param {object} [options={}] Listing options.
      * @param {?string} [options.skinrId=null] Only listings for this design; all when null.
      * @param {number} [options.limit=100] Most listings to return, up to 1000.
-     * @returns {object[]} The stored listings, newest observation first, each with its `observedAt`.
+     * @returns {Array<CjsToolSkinrObservedListing>} The stored listings, newest observation first, each with its `observedAt`.
      */
     ListLatestListings({ skinrId = null, limit = 100 } = {})
     {
@@ -396,7 +444,7 @@ export class CjsToolSkinrStore
      * @param {string} [options.sort] - recent | price | tier | name
      * @param {string} [options.direction] `asc` or `desc`; each sort key's natural direction when absent.
      * @param {number} [options.seed] Shuffle seed for the `random` sort; a paging caller sends the same one.
-     * @returns {{ total: number, cards: Array<object> }} The matching listing count and one page of cards.
+     * @returns {{ total: number, cards: Array<CjsToolSkinrCard> }} The matching listing count and one page of cards.
      */
     ListCards(options = {})
     {
@@ -554,7 +602,7 @@ export class CjsToolSkinrStore
      * so the answer is its current record.
      *
      * @param {string} listingId Listing id.
-     * @returns {?object} The stored listing with its `observedAt`, or null.
+     * @returns {?CjsToolSkinrObservedListing} The stored listing with its `observedAt`, or null.
      * @throws {TypeError} When the id is empty.
      */
     GetListing(listingId)
@@ -628,7 +676,7 @@ export class CjsToolSkinrStore
      * The names for a set of ids, for a caller drawing rows.
      *
      * @param {Array<number|string>} [ids=[]] Character ids; ones that are not numbers are skipped.
-     * @returns {Map<number, object>} `{ characterId, name, corporation, alliance, observedAt }` for each stored id.
+     * @returns {Map<number, CjsToolSkinrCharacter>} `{ characterId, name, corporation, alliance, observedAt }` for each stored id.
      */
     Characters(ids = [])
     {

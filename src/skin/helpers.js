@@ -45,10 +45,10 @@ export function normalizeId(value, label = "SDE identity")
  * Returns deterministic entries from one prepared SDE table, sorted by
  * identity. A record's `_key` wins over its table key.
  *
- * @param {Map<(number|string), object>|object[]|Object<string, object>} value Table as a Map, an array of keyed
+ * @param {Map<(number|string), Object<string, JsonValue>>|Array<Object<string, JsonValue>>|Object<string, Object<string, JsonValue>>} value Table as a Map, an array of keyed
  * records, or an object keyed by identity.
  * @param {string} label Table name, used in error messages.
- * @returns {Array<[number, object]>} `[id, record]` pairs.
+ * @returns {Array<[number, Object<string, JsonValue>]>} `[id, record]` pairs.
  * @throws {TypeError} When the table has another shape, a record is not an object, or an identity is invalid.
  */
 export function tableEntries(value, label)
@@ -90,14 +90,14 @@ export function tableEntries(value, label)
  * Each record is transformed, stamped with its identity under `idField`, and
  * key-sorted.
  *
- * @param {Map<(number|string), object>|object[]|Object<string, object>} value Prepared SDE table.
+ * @param {Map<(number|string), Object<string, JsonValue>>|Array<Object<string, JsonValue>>|Object<string, Object<string, JsonValue>>} value Prepared SDE table.
  * @param {string} label Table name, used in error messages.
  * @param {string} idField Field each output record carries its identity in.
- * @param {?function(object, number): ?object} [transform=null] Maps a record, without `_key`, and its identity to
+ * @param {?function(Object<string, JsonValue>, number): ?Object<string, JsonValue>} [transform=null] Maps a record, without `_key`, and its identity to
  * the output record.
  * @param {object} [options={}] Mapping options.
  * @param {boolean} [options.omitNull=false] Leave out records the transform maps to null.
- * @returns {Object<string, object>} Output records keyed by identity.
+ * @returns {Object<string, Object<string, JsonValue>>} Output records keyed by identity.
  * @throws {TypeError} When the table or a record identity is invalid.
  */
 export function mapRecords(value, label, idField, transform = null, options = {})
@@ -129,7 +129,7 @@ export function mapRecords(value, label, idField, transform = null, options = {}
  * @param {unknown} value Pair array; anything that is not an array gives no pairs.
  * @param {string} keyField Field name for each pair's identity.
  * @param {string} valueField Field name for each pair's value.
- * @returns {object[]} `{ [keyField]: id, [valueField]: value }` records, sorted by identity.
+ * @returns {Array<Object<string, JsonValue>>} `{ [keyField]: id, [valueField]: value }` records, sorted by identity.
  * @throws {TypeError} When a pair's `_key` is not a non-negative safe integer.
  */
 export function normalizePairs(value, keyField, valueField)
@@ -340,10 +340,10 @@ export function patternBlendMode(value, fallback = "normal")
 /**
  * Requires one ID-addressable record used by a generated join.
  *
- * @param {Object<string, object>} records Records keyed by identity.
+ * @param {Object<string, Object<string, JsonValue>>} records Records keyed by identity.
  * @param {number|string} id Identity to look up.
  * @param {string} label Record kind, used in the error message.
- * @returns {object} The record.
+ * @returns {Object<string, JsonValue>} The record.
  * @throws {Error} When no record has the identity.
  */
 export function requireRecord(records, id, label)
