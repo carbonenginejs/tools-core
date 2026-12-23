@@ -3,8 +3,8 @@ import { CjsToolIndexAnswerCatalog } from "./CjsToolIndexAnswerCatalog.js";
 
 /**
  * tools-core's local file system for one exact build: the Node host's implementation of the runtime's
- * `BlueResFileSystemLocal` stub, which a host extends and the orchestrator registers on `blue.paths`
- * (resman-in-the-browser.md § *File systems are the providers*). What the build holds (existence, directories) comes
+ * `BlueResFileSystemLocal` stub, which a host extends and the orchestrator registers on `blue.paths`, as each
+ * file system provides its own files. What the build holds (existence, directories) comes
  * from its index (`CjsToolIndexAnswerCatalog.createIndexFileSystem`); a file's bytes come from the build's `Fetch`.
  *
  * Carbon: BlueResFileSystemLocal (blue/src/BlueResFileSystemLocal.cpp), over an exact build rather than search paths.

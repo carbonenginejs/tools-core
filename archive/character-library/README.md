@@ -8,9 +8,8 @@ executable compatibility package.
 The builder was built on the old runtime character library
 (`CjsCharacterLibraryBuilder`, `CjsCharacterLibraryManager`), which the runtime
 deleted in `c852afa2d`. It is retired until the character library is remade;
-then a builder over the new catalogue's prebuilt document replaces it. See the
-organization's data-supply-modes specification (mode 2, a prebuilt payload) and
-its generated-library-delivery architecture page.
+then a builder over the new catalogue's prebuilt document replaces it, and the
+library can be handed in ready-made as well as built.
 
 Files under `src/character/` retain their original text from `src/character/`,
 and `scripts/build_character_library.js` its original text from `scripts/`.

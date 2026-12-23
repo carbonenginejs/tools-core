@@ -2156,7 +2156,7 @@ export function deriveExpectedFields(doc, options = {})
     const fields = [];
     const seen = new Set();
     let inheritedSkipped = 0;
-    // Rows this class's Carbon block maps for a member a base already exposes: written above the class (decorator-upgrade.md § 00).
+    // Rows this class's Carbon block maps for a member a base already exposes: written above the class.
     const inheritedRows = [];
 
     const pushExpected = (raw) =>
@@ -4423,7 +4423,7 @@ export function renderClassFile(expected, options = {})
         lines.push(`  ${renderMethodComment(method)}`);
         if (METHOD_ROW[method.macro]) lines.push(`  ${renderMethodRow(method)}`);
         if (method.target && method.target !== method.name) lines.push(`  @meta.renamed("${method.name}")`);
-        // Python plumbing has no counterpart here (decorator-upgrade.md § 00): the method answers "not handled" instead of throwing.
+        // Python plumbing has no counterpart here: the method answers "not handled" instead of throwing.
         if (isPythonOnlyMethod(method))
         {
             lines.push("  @meta.notSupported");

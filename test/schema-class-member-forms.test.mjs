@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { compareClass, deriveExpectedFields, parseClassFile, renderClassFile } from "../src/schema/core/classTool.js";
 
-// decorator-upgrade.md § 00: the emitter writes Carbon's rows as be.map* decorators, flags as written, and the parser reads them back.
+// The emitter writes Carbon's rows as be.map* decorators, flags as written, and the parser reads them back.
 
 const field = (overrides) => ({
     name: "value", key: "value", role: "member", member: "m_value", cppType: "float", flags: [ "READWRITE", "PERSIST" ], macro: "MAP_ATTRIBUTE",
