@@ -41,6 +41,10 @@ const ROMAN = Object.freeze([
  *
  * Returns null rather than an empty string for anything outside 1..3999, so a
  * caller cannot silently build "Jita " for a body whose index is missing.
+ *
+ * @param {number|string|null|undefined} value The celestial index.
+ * @returns {string|null} The numeral, or null for anything that is not an
+ *   integer from 1 to 3999.
  */
 export function RomanNumeral(value)
 {
@@ -70,6 +74,13 @@ export function RomanNumeral(value)
  * localisation map, `npcCorporations.name` is a plain string, and
  * `stationOperations` calls its own field `operationName`. A single reader here
  * keeps that inconsistency from being rediscovered at each call site.
+ *
+ * A localisation map answers in the language asked for, then in English.
+ *
+ * @param {object|null|undefined} record The SDE record.
+ * @param {string} [field="name"] The field holding the name.
+ * @param {string} [language="en"] The preferred language.
+ * @returns {string|null} The name, or null when the record has none.
  */
 export function ReadName(record, field = "name", language = "en")
 {
@@ -81,7 +92,14 @@ export function ReadName(record, field = "name", language = "en")
     return null;
 }
 
-/** `Jita IV`, or the system name alone if the index is unusable. */
+/**
+ * `Jita IV`, or the system name alone if the index is unusable.
+ *
+ * @param {string} systemName The system's name.
+ * @param {object|null|undefined} planet The planet's record, read for its
+ *   `celestialIndex`.
+ * @returns {string} The planet's name.
+ */
 export function PlanetName(systemName, planet)
 {
     const numeral = RomanNumeral(planet?.celestialIndex);
@@ -89,19 +107,42 @@ export function PlanetName(systemName, planet)
     return numeral ? `${systemName} ${numeral}` : systemName;
 }
 
-/** `Jita IV - Moon 4`. */
+/**
+ * `Jita IV - Moon 4`.
+ *
+ * The moon's number is its `orbitIndex`, written `?` when absent.
+ *
+ * @param {string} systemName The system's name.
+ * @param {object|null|undefined} planet The planet the moon orbits.
+ * @param {object|null|undefined} moon The moon's record.
+ * @returns {string} The moon's name.
+ */
 export function MoonName(systemName, planet, moon)
 {
     return `${PlanetName(systemName, planet)} - Moon ${moon?.orbitIndex ?? "?"}`;
 }
 
-/** `Jita IV - Asteroid Belt 1`. */
+/**
+ * `Jita IV - Asteroid Belt 1`.
+ *
+ * The belt's number is its `orbitIndex`, written `?` when absent.
+ *
+ * @param {string} systemName The system's name.
+ * @param {object|null|undefined} planet The planet the belt orbits.
+ * @param {object|null|undefined} belt The belt's record.
+ * @returns {string} The belt's name.
+ */
 export function AsteroidBeltName(systemName, planet, belt)
 {
     return `${PlanetName(systemName, planet)} - Asteroid Belt ${belt?.orbitIndex ?? "?"}`;
 }
 
-/** `Jita - Star`. */
+/**
+ * `Jita - Star`.
+ *
+ * @param {string} systemName The system's name.
+ * @returns {string} The star's name.
+ */
 export function StarName(systemName)
 {
     return `${systemName} - Star`;
@@ -112,6 +153,10 @@ export function StarName(systemName)
  *
  * Every gate in a system is otherwise the same object, so the destination is
  * the only part of the name that carries information.
+ *
+ * @param {string|null|undefined} destinationSystemName The system the gate leads to.
+ * @returns {string} The gate's name, or `Stargate` alone when the destination
+ *   has no name.
  */
 export function StargateName(destinationSystemName)
 {
@@ -127,10 +172,13 @@ export function StargateName(destinationSystemName)
  * station with it false is named for its owner alone. Honouring it is the
  * difference between the name the game shows and a plausible-looking invention.
  *
- * @param {String} orbitName - the name of the body the station orbits
- * @param {String|null} ownerName - the owning NPC corporation
- * @param {String|null} operationName - the station operation
- * @param {Boolean} useOperationName
+ * @param {string} orbitName - the name of the body the station orbits
+ * @param {string|null} ownerName - the owning NPC corporation
+ * @param {string|null} operationName - the station operation
+ * @param {boolean} useOperationName - the station's own flag; when false the
+ *     operation is left out of the name
+ * @returns {string} the station's name, or `orbitName` alone when neither
+ *     owner nor operation contributes
  */
 export function StationName(orbitName, ownerName, operationName, useOperationName)
 {

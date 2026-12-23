@@ -43,9 +43,10 @@ export const GALACTIC_UP = Object.freeze([ 0, 1, 0 ]);
  * isolated here, and reported under `rule` in the answer, so that a consumer
  * can tell a computed orientation from a published one.
  *
- * @param {{x: Number, y: Number, z: Number}} from - the gate's own system
- * @param {{x: Number, y: Number, z: Number}} to - the destination system
- * @returns {Array<Number>|null} unit vector, or null for coincident systems
+ * @param {{x: number, y: number, z: number}} from - the gate's own system
+ * @param {{x: number, y: number, z: number}} to - the destination system
+ * @returns {Array<number>|null} unit vector, or null for coincident systems or
+ *     a missing input
  */
 export function StargateDirection(from, to)
 {
@@ -74,9 +75,11 @@ export function StargateDirection(from, to)
  * correct. Anyone who disagrees with the convention should use `direction`,
  * which is convention-free, and build their own.
  *
- * @param {Array<Number>} forward - unit vector
- * @param {Array<Number>} [up]
- * @returns {Array<Number>|null} [x, y, z, w]
+ * @param {Array<number>} forward - unit vector
+ * @param {Array<number>} [up=GALACTIC_UP] - the reference up axis; +Z is used
+ *     instead when `forward` is parallel to it
+ * @returns {Array<number>|null} [x, y, z, w], or null when `forward` is missing
+ *     or zero length
  */
 export function OrientationFromDirection(forward, up = GALACTIC_UP)
 {
@@ -115,8 +118,9 @@ export function OrientationFromDirection(forward, up = GALACTIC_UP)
  * **linear**, not gamma encoded, because it is going into a renderer's light
  * colour and not into a stylesheet.
  *
- * @param {Number} kelvin
- * @returns {Array<Number>|null} linear RGB, largest component 1
+ * @param {number} kelvin - the star's temperature; clamped to 1667 K to 25000 K
+ * @returns {Array<number>|null} linear RGB, largest component 1, or null for a
+ *     temperature that is not a positive number
  */
 export function BlackbodyColor(kelvin)
 {
@@ -225,8 +229,9 @@ const INTENSITY_MAX = 4;
  * Raw `luminosity` is reported alongside it in every answer, so a consumer who
  * wants a different curve — or the real thing — is not shut out by this choice.
  *
- * @param {Number} luminosity
- * @returns {Number|null}
+ * @param {number} luminosity - the star's published luminosity
+ * @returns {number|null} the intensity, 1 at the median star and held between
+ *     0.25 and 4, or null for a luminosity that is not a positive number
  */
 export function SunIntensity(luminosity)
 {
