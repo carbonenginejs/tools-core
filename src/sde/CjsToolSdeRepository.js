@@ -14,6 +14,9 @@ import * as utils from "../utils.js";
 /** @typedef {import("../internal/CjsToolBuildCache.js").CjsToolBuildCache} CjsToolBuildCache */
 /** @typedef {import("../target/CjsToolTarget.js").CjsToolTarget} CjsToolTarget */
 /** @typedef {import("./CjsToolSdeDatabase.js").CjsToolSdeTable} CjsToolSdeTable */
+/** @typedef {import("./CjsToolSde.js").CjsToolSdeJoin} CjsToolSdeJoin */
+/** @typedef {import("./CjsToolSdeDnaIndex.js").CjsToolSdeHull} CjsToolSdeHull */
+/** @typedef {import("./CjsToolSdeDnaIndex.js").CjsToolSdeBaseGraphic} CjsToolSdeBaseGraphic */
 
 /**
  * A syntactically valid build, used only to ask the cache for a path and then
@@ -694,7 +697,7 @@ export class CjsToolSdeSource
      *
      * @param {object|string|number|bigint} selection What to resolve; see
      *   `CjsToolSde.Resolve`.
-     * @returns {Promise<object>} The frozen join `CjsToolSde.Resolve` returns.
+     * @returns {Promise<CjsToolSdeJoin>} The frozen join `CjsToolSde.Resolve` returns.
      * @throws {Error} As `CjsToolSde.Resolve` does.
      */
     async Resolve(selection)
@@ -759,7 +762,7 @@ export class CjsToolSdeSource
      * answer is the record `Resolve` gives for the matched type and skin.
      *
      * @param {string} dna - a SOF DNA
-     * @returns {Promise<object|null>} the resolved record, or null when neither the
+     * @returns {Promise<CjsToolSdeJoin|null>} the resolved record, or null when neither the
      *     DNA nor its base matches: the type is not known
      */
     async IdentifyDna(dna)
@@ -780,7 +783,7 @@ export class CjsToolSdeSource
      * view as well, because the names live on the types and the index carries
      * identity rather than text.
      *
-     * @returns {Promise<{total: number, hulls: Array<object>, graphics: object}>} Every
+     * @returns {Promise<{total: number, hulls: Array<CjsToolSdeHull>, graphics: Object<string, CjsToolSdeBaseGraphic>}>} Every
      *   type with a hull graphic, and the graphic for each base among them.
      */
     async ListHulls()

@@ -1,3 +1,23 @@
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * The join `CjsToolSde.Resolve` answers for one type, graphic or skin. IDs are
+ * strings.
+ *
+ * @typedef {object} CjsToolSdeJoin
+ * @property {string|null} typeID The type, or null when the selection resolves to none.
+ * @property {string} graphicID The graphic the DNA is built from.
+ * @property {string|null} skinID The skin, or null for a bare hull.
+ * @property {string|null} skinMaterialID The skin's material, or null for a bare hull.
+ * @property {string|null} materialSetID The skin material's material set, or null for a bare hull.
+ * @property {string|null} graphicMaterialSetID The graphic material set the skin DNA is built from, or
+ *   null for a bare hull.
+ * @property {string|null} typeName The type's name, English when the record carries it, or null.
+ * @property {string} dna The lower-case SOF DNA.
+ * @property {string|null} [skinName] The skin's name; present for a skin only.
+ * @property {string|null} [materialSetName] The material set's name; present for a skin only.
+ */
+
 /**
  * Thin in-memory join layer for prepared EVE SDE identity tables.
  */
@@ -61,7 +81,7 @@ export class CjsToolSde
      * Returns one type record or null.
      *
      * @param {number|string} typeID The type ID.
-     * @returns {object|null} The frozen type record.
+     * @returns {Object<string, JsonValue>|null} The frozen type record.
      * @throws {TypeError} When the ID is empty.
      */
     GetType(typeID)
@@ -74,7 +94,7 @@ export class CjsToolSde
      *
      * @param {number|string|null|undefined} groupID The group ID; null or
      *   undefined answers null.
-     * @returns {object|null} The frozen group record.
+     * @returns {Object<string, JsonValue>|null} The frozen group record.
      * @throws {TypeError} When the ID is an empty string.
      */
     GetGroup(groupID)
@@ -86,7 +106,7 @@ export class CjsToolSde
      * Returns one graphic record or null.
      *
      * @param {number|string} graphicID The graphic ID.
-     * @returns {object|null} The frozen graphic record.
+     * @returns {Object<string, JsonValue>|null} The frozen graphic record.
      * @throws {TypeError} When the ID is empty.
      */
     GetGraphic(graphicID)
@@ -98,7 +118,7 @@ export class CjsToolSde
      * Returns one skin record or null.
      *
      * @param {number|string} skinID The skin ID.
-     * @returns {object|null} The frozen skin record.
+     * @returns {Object<string, JsonValue>|null} The frozen skin record.
      * @throws {TypeError} When the ID is empty.
      */
     GetSkin(skinID)
@@ -152,7 +172,7 @@ export class CjsToolSde
      * Returns every type sharing one graphic ID in deterministic ID order.
      *
      * @param {number|string} graphicID The graphic ID.
-     * @returns {Array<object>} Frozen list of the frozen type records.
+     * @returns {Array<Object<string, JsonValue>>} Frozen list of the frozen type records.
      * @throws {TypeError} When the ID is empty.
      */
     GetTypesForGraphic(graphicID)
@@ -171,7 +191,7 @@ export class CjsToolSde
      * rather than ask about one. Exposed as an iterator so the whole table is
      * not copied to be walked.
      *
-     * @returns {Generator<object>} Each frozen skin record.
+     * @returns {Generator<Object<string, JsonValue>>} Each frozen skin record.
      */
     * Skins()
     {
@@ -181,7 +201,7 @@ export class CjsToolSde
     /**
      * Every skin licence record, for the same reason.
      *
-     * @returns {Generator<object>} Each frozen skin licence record.
+     * @returns {Generator<Object<string, JsonValue>>} Each frozen skin licence record.
      */
     * SkinLicenses()
     {
@@ -191,7 +211,7 @@ export class CjsToolSde
     /**
      * Every graphic record, for the same reason.
      *
-     * @returns {Generator<object>} Each frozen graphic record.
+     * @returns {Generator<Object<string, JsonValue>>} Each frozen graphic record.
      */
     * Graphics()
     {
@@ -201,7 +221,7 @@ export class CjsToolSde
     /**
      * Every type record, for the same reason.
      *
-     * @returns {Generator<object>} Each frozen type record.
+     * @returns {Generator<Object<string, JsonValue>>} Each frozen type record.
      */
     * Types()
     {
@@ -213,7 +233,7 @@ export class CjsToolSde
      *
      * @param {string|object} name The type name, or a dictionary of names by
      *   language (English is used).
-     * @returns {object|null} The frozen type record, or null when no type has the name.
+     * @returns {Object<string, JsonValue>|null} The frozen type record, or null when no type has the name.
      * @throws {Error} When more than one type has the name.
      * @throws {TypeError} When the name is empty.
      */
@@ -304,7 +324,7 @@ export class CjsToolSde
      * Resolves a TypeID to its graphic and base SOF DNA.
      *
      * @param {number|string} typeID The type ID.
-     * @returns {object} The frozen join `Resolve` returns.
+     * @returns {CjsToolSdeJoin} The frozen join `Resolve` returns.
      * @throws {Error} As `Resolve` does.
      */
     ResolveType(typeID)
@@ -316,7 +336,7 @@ export class CjsToolSde
      * Resolves a GraphicID directly to base SOF DNA.
      *
      * @param {number|string} graphicID The graphic ID.
-     * @returns {object} The frozen join `Resolve` returns.
+     * @returns {CjsToolSdeJoin} The frozen join `Resolve` returns.
      * @throws {Error} As `Resolve` does.
      */
     ResolveGraphic(graphicID)
@@ -329,7 +349,7 @@ export class CjsToolSde
      *
      * @param {number|string} skinID The skin ID.
      * @param {number|string|null} [typeID=null] The type the skin is applied to.
-     * @returns {object} The frozen join `Resolve` returns.
+     * @returns {CjsToolSdeJoin} The frozen join `Resolve` returns.
      * @throws {Error} As `Resolve` does.
      */
     ResolveSkin(skinID, typeID = null)
@@ -383,7 +403,7 @@ export class CjsToolSde
      * share.
      *
      * @param {object|string|number|bigint} [selection={}] What to resolve.
-     * @returns {object} The frozen join: `typeID`, `graphicID`, `skinID`,
+     * @returns {CjsToolSdeJoin} The frozen join: `typeID`, `graphicID`, `skinID`,
      *   `skinMaterialID`, `materialSetID`, `graphicMaterialSetID`, `typeName`
      *   and `dna`, plus `skinName` and `materialSetName` for a skin. IDs are strings.
      * @throws {Error} When a named record does not exist (code
@@ -674,7 +694,7 @@ function IsDna(value)
  * A DNA the graphic stores directly wins; otherwise the DNA is built from its
  * SOF hull, faction and race names.
  *
- * @param {object|null|undefined} graphic The graphic record.
+ * @param {Object<string, JsonValue>|null|undefined} graphic The graphic record.
  * @returns {string|null} The lower-case `hull:faction:race` DNA, or null when
  *   the graphic does not carry all three.
  */

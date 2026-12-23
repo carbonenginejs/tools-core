@@ -9,6 +9,8 @@ import * as utils from "../utils.js";
 import { RunDerivations } from "./CjsToolSdeDerivations.js";
 import { CreateQueryIndexes, HasQueryIndexes } from "./CjsToolSdeQueryIndexes.js";
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
 /**
  * An open better-sqlite3 database handle. better-sqlite3 ships no type
  * declarations, so only the members tools-core calls are named.
@@ -31,6 +33,15 @@ import { CreateQueryIndexes, HasQueryIndexes } from "./CjsToolSdeQueryIndexes.js
  * are named. `autodrain` discards the bytes; its result is not used.
  *
  * @typedef {Readable & {path: string, autodrain: function(): void}} UnzipperEntry
+ */
+
+/**
+ * One stored row as `CjsToolSdeTable` answers it.
+ *
+ * @typedef {object} CjsToolSdeTableRecord
+ * @property {string} table The table name.
+ * @property {string} id The row's key, as a string.
+ * @property {Object<string, JsonValue>} payload The row as stored.
  */
 
 const DATABASE_SCHEMA = "carbon.sde.sqlite";
@@ -284,7 +295,7 @@ export class CjsToolSdeDatabase
      * Record identities come from the caller's keys and are stored verbatim,
      * because an assembled record does not always carry its own key.
      *
-     * @param {Object<string, (Object<string, object>|Map<string, object>)>} tables Records
+     * @param {Object<string, (Object<string, Object<string, JsonValue>>|Map<string, Object<string, JsonValue>>)>} tables Records
      *   by record ID, by table name; an undefined table is skipped.
      * @param {object} [options={}] The metadata to store; the same keys `Import` takes.
      * @returns {Promise<object>} The frozen stored metadata, with `tables` listing
@@ -749,7 +760,7 @@ export class CjsToolSdeDatabase
      * and stores the row count.
      *
      * @param {string} tableName The table name.
-     * @param {Object<string, object>|Map<string, object>|null|undefined} records
+     * @param {Object<string, Object<string, JsonValue>>|Map<string, Object<string, JsonValue>>|null|undefined} records
      *   Records by record ID.
      * @returns {Promise<number>} The rows inserted.
      * @throws {TypeError} When a record is not an object or a key is empty.
@@ -847,7 +858,7 @@ export class CjsToolSdeTable
      * Returns one record by its official key, or null when absent.
      *
      * @param {number|string} id The record key.
-     * @returns {Promise<{table: string, id: string, payload: object}|null>} The
+     * @returns {Promise<CjsToolSdeTableRecord|null>} The
      *   frozen record.
      * @throws {TypeError} When the key is empty.
      */
@@ -872,7 +883,7 @@ export class CjsToolSdeTable
      * @param {object} [options={}] The page.
      * @param {number|string} [options.limit=100] Records per page, 1 to 1000.
      * @param {number|string} [options.offset=0] Records to skip.
-     * @returns {Promise<Array<{table: string, id: string, payload: object}>>} The
+     * @returns {Promise<Array<CjsToolSdeTableRecord>>} The
      *   frozen page.
      * @throws {TypeError} When the limit or offset is out of range.
      */
@@ -899,7 +910,7 @@ export class CjsToolSdeTable
      * @param {object} [options={}] The page.
      * @param {number|string} [options.limit=100] Records per page, 1 to 1000.
      * @param {number|string} [options.offset=0] Records to skip.
-     * @returns {Promise<Array<{table: string, id: string, payload: object}>>} The
+     * @returns {Promise<Array<CjsToolSdeTableRecord>>} The
      *   frozen page, in record-key order.
      * @throws {TypeError} When the query is empty or the page is out of range.
      */
@@ -938,7 +949,7 @@ export class CjsToolSdeTable
      * @param {number|string} [options.offset=0] Records to skip.
      * @param {boolean} [options.contains=false] Match an element of a JSON array
      *   field instead of the field itself.
-     * @returns {Promise<Array<{table: string, id: string, payload: object}>>} The
+     * @returns {Promise<Array<CjsToolSdeTableRecord>>} The
      *   frozen page, in record-key order.
      * @throws {TypeError} When the path or value is invalid or the page is out of range.
      */

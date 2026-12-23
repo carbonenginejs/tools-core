@@ -33,6 +33,28 @@
  * service answered nothing else.
  */
 
+/** @typedef {import("../utils.js").JsonValue} JsonValue */
+
+/**
+ * One hull `ListDnaHulls` lists: a type with a hull graphic.
+ *
+ * @typedef {object} CjsToolSdeHull
+ * @property {number} typeID The type's `_key`.
+ * @property {string} dna The bare lower-case `hull:faction:race` DNA; `graphics` is keyed by it.
+ * @property {JsonValue} name The type's name as projected, keyed by language, or null.
+ * @property {number|null} groupID The type's group, or null.
+ * @property {number} graphicID The type's graphic.
+ * @property {boolean} published Whether the type is published.
+ */
+
+/**
+ * The graphic a DNA base takes its icon from.
+ *
+ * @typedef {object} CjsToolSdeBaseGraphic
+ * @property {number} graphicID The graphic's `_key`.
+ * @property {string} iconFolder The graphic's icon folder, as published.
+ */
+
 /** A clause segment: a name, `?`, and a `;`-joined body. */
 const CLAUSE = /^([a-z0-9_]+)\?([\s\S]*)$/;
 
