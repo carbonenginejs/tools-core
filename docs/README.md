@@ -51,7 +51,6 @@ format/runtime packages
 ## Start here
 
 - [Architecture and boundaries](architecture.md)
-- [Class catalogs](reference/classes/README.md)
 - [Build generated libraries](guides/generated-libraries.md)
 - [Build a profile-driven SDE](guides/sde-builds.md)
 - [Prepare exact-build cache inputs](guides/prefetch.md)
@@ -64,4 +63,3 @@ format/runtime packages
 - [Exact-build cache prefetch](guides/prefetch.md)
 - [Profile-driven SDE builds](guides/sde-builds.md)
 - [Local HTTP route reference](reference/http-routes.md)
-- [Maintained class catalogs](reference/classes/README.md)
