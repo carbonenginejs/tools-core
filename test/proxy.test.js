@@ -1542,7 +1542,7 @@ test("retains an exact resource source until the latest build changes", async co
 
 test("serves a Black resource as parsed JSON through ?format=json", async context =>
 {
-    const hullBytes = await fs.readFile(path.join(FixtureDirectory, "fixtures", "synthetic_hull.black"));
+    let hullBytes = await fs.readFile(path.join(FixtureDirectory, "fixtures", "synthetic_hull.black"));
     const hullPath = "res:/dx9/model/spaceobjectfactory/hulls/ab1_t1.black";
     const otherPath = "res:/dx9/model/spaceobjectfactory/hulls/ab1_t1.red";
     let openTargetCount = 0;
@@ -1633,6 +1633,17 @@ test("serves a Black resource as parsed JSON through ?format=json", async contex
     );
 
     assert.equal(unsupportedResource.status, 415);
+
+    // A Black file naming a class this runtime does not register answers with the reader's message.
+    const unknownBytes = Buffer.from(hullBytes);
+
+    unknownBytes.write("EveSOFDataGone", unknownBytes.indexOf("EveSOFDataHull"), "latin1");
+    hullBytes = unknownBytes;
+
+    const unknownClass = await fetch(`${root}/eve/3435006/res/dx9/model/spaceobjectfactory/hulls/ab1_t1.black?format=json`);
+
+    assert.equal(unknownClass.status, 422);
+    assert.match((await unknownClass.json()).error, /Failed to create an instance of EveSOFDataGone$/u);
 });
 
 

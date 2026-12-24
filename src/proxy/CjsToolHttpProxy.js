@@ -4936,7 +4936,19 @@ function ReadFormatJson(path, bytes)
         throw error;
     }
 
-    return CjsToolBlack.readJson(bytes);
+    try
+    {
+        return CjsToolBlack.readJson(bytes);
+    }
+    catch (cause)
+    {
+        // The Black reader says what it could not read, such as a class this runtime does not register
+        // (`IRootReaderException`, as Carbon's BlackReader throws). That is the file's answer, not a tool fault.
+        const error = new Error(`format=json could not read ${path}: ${cause.message}`, { cause });
+
+        error.statusCode = 422;
+        throw error;
+    }
 }
 
 function normalizeRouteSegment(value)

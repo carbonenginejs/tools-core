@@ -215,6 +215,8 @@ over time and is not a reproducible cache identity.
 An `app` or `res` topic without a path returns the exact resource URL template.
 With a path it returns checksum-validated indexed bytes. `?format=json` on a
 `.black` resource returns public payload JSON; other extensions return `415`.
+A `.black` file the runtime cannot read, such as one naming a class it does not register, returns `422` with
+the reader's message.
 
 The `/<target>/<build>/resources/` subtree is the EVE `res:/` HTTP root. A file
 returns bytes and a directory returns its immediate `{ name, path, type }`
