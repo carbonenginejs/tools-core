@@ -82,6 +82,9 @@ under ordinary `res:/` paths ([cache and overlays](../concepts/cache-and-overlay
 A response that comes from an overlay carries `X-Carbon-Overlay`, naming the overlay,
 and `X-Carbon-Storage-Kind`.
 
+When the CDN refuses a download, the route answers `502` and `error` ends with the CDN's status, such as `: 403`.
+When the CDN does not have the file, the route answers `404`.
+
 **A target is the address.** `provider`, `game` and `client` are things a target
 *has*: who controls the data, what groups it, and what produces a build number.
 

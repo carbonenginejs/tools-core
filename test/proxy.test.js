@@ -20,6 +20,7 @@ import {
     CjsToolTargetRegistry,
     ESI_COMPATIBILITY_DATE,
 } from "../src/index.js";
+import { assertOkResponse } from "../src/utils.js";
 
 const FixtureDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1990,4 +1991,58 @@ test("a /resfiles/ miss an open index knows is downloaded and served; otherwise 
 
     assert.equal((await fetch(`${origin}/resfiles/${unknown}`)).status, 404);
     assert.equal(fetched.length, 1, "an address no open index knows downloads nothing");
+});
+
+test("a source that refuses a download answers 502 with its status; one it lacks answers 404", async context =>
+{
+    const source = {
+        target: "eve",
+        Match()
+        {
+            return [];
+        },
+        async Fetch(logicalPath)
+        {
+            const status = logicalPath === "res:/cdn/refused.dds" ? 403 : 404;
+
+            assertOkResponse({ ok: false, status }, `https://cdn.test/${logicalPath}`);
+        },
+    };
+    const indexes = {
+        async Open()
+        {
+            return source;
+        },
+        ListTargets()
+        {
+            return [ { id: "eve" } ];
+        },
+        async ResolveTargetBuild()
+        {
+            return { target: "eve", build: "88" };
+        },
+        async OpenTarget()
+        {
+            return source;
+        },
+    };
+    const server = new CjsToolHttpProxy({ indexes }).CreateServer();
+
+    await new Promise((resolve, reject) =>
+    {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", resolve);
+    });
+    context.after(() => new Promise(resolve => server.close(resolve)));
+
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const refused = await fetch(`${origin}/eve/88/res/cdn/refused.dds`);
+
+    assert.equal(refused.status, 502);
+    assert.match((await refused.json()).error, /: 403$/u);
+
+    const missing = await fetch(`${origin}/eve/88/res/cdn/missing.dds`);
+
+    assert.equal(missing.status, 404);
+    assert.match((await missing.json()).error, /: 404$/u);
 });

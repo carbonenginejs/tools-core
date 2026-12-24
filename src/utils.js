@@ -130,17 +130,24 @@ export function freezeData(value, seen = new Set())
 }
 
 /**
- * Rejects an absent or unsuccessful fetch response with URL and status context.
+ * Rejects an unsuccessful fetch response with URL and status context.
  *
- * @param {?Response} response Fetch response, or null when there is none.
+ * The error carries `statusCode`, the status this service answers with: 404 when the source answered 404, 502 for
+ * any other failure. `upstreamStatus` keeps what the source said, so a 403 is not reported as the tool's own fault.
+ *
+ * @param {Response} response Fetch response.
  * @param {string} url Requested URL, used in the error message.
- * @throws {Error} When the response is absent or not `ok`.
+ * @throws {Error} When the response is not `ok`.
  */
 export function assertOkResponse(response, url)
 {
-    if (!response?.ok)
+    if (!response.ok)
     {
-        throw new Error(`Failed to fetch ${url}: ${response?.status ?? "unknown"}`);
+        const error = new Error(`Failed to fetch ${url}: ${response.status}`);
+
+        error.statusCode = response.status === 404 ? 404 : 502;
+        error.upstreamStatus = response.status;
+        throw error;
     }
 }
 
