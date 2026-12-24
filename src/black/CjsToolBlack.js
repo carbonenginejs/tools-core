@@ -11,10 +11,10 @@ import * as utils from "../utils.js";
  * Front-facing Black (`.black`) resource reader: fetch through an index
  * source, then parse.
  *
- * Reads against `@carbonenginejs/runtime/resource`'s single checked-in Black
- * schema snapshot; there is no per-EVE-build schema selection. A resource
- * from a client build far from that snapshot's source tree can fail to parse
- * or silently misread fields if the binary layout drifted since the scan.
+ * Reads with the classes the installed runtime registers; there is no
+ * per-EVE-build schema. An object whose class is not registered, a member its
+ * class does not persist, or a struct list whose records do not fit the
+ * member's layout fails the read with an `IRootReaderException`.
  */
 export class CjsToolBlack
 {
