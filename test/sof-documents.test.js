@@ -3,6 +3,7 @@ import test from "node:test";
 import { BlackWriter } from "@carbonenginejs/runtime/blue";
 import {
     EveSOFDataFaction,
+    EveSOFDataGeneric,
     EveSOFDataHull,
     EveSOFDataHullChild,
     EveSOFDataRace,
@@ -35,7 +36,7 @@ function CreateRecords()
     hull.children.Append(child);
 
     return new Map([
-        [`${BASE}/generic.black`, { materialPrefixes: [], variants: [] }],
+        [`${BASE}/generic.black`, new EveSOFDataGeneric()],
         [`${BASE}/hulls/zz1_t1.black`, hull],
         [`${BASE}/factions/zzfaction.black`, Object.assign(new EveSOFDataFaction(), { name: "zzfaction" })],
         [`${BASE}/races/zzrace.black`, Object.assign(new EveSOFDataRace(), { name: "zzrace" })],

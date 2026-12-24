@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { blue } from "@carbonenginejs/runtime/blue";
-import { EveSOF, EveSOFDataHull, EveSOFDataParameter } from "@carbonenginejs/runtime/sof";
+import {
+    EveSOF, EveSOFDataFaction, EveSOFDataGeneric, EveSOFDataHull, EveSOFDataHullDecalSet, EveSOFDataMaterial, EveSOFDataParameter,
+    EveSOFDataPattern, EveSOFDataRace,
+} from "@carbonenginejs/runtime/sof";
 import { CjsToolBlueHost } from "../src/indexing/CjsToolBlueHost.js";
 import { CjsToolSofCatalog, CjsToolSofRepository, ExpandSofDefaults } from "../src/sof/index.js";
 
@@ -166,7 +169,7 @@ test("defaults to generic-first SOF loading and fetches indexed records on deman
         hullPath,
     ];
     const records = new Map([
-        [genericPath, { materialPrefixes: [], variants: [] }],
+        [genericPath, new EveSOFDataGeneric()],
         [hullPath, {
             name: "ab1_t1",
             buildClass: 0,
@@ -214,7 +217,7 @@ test("defaults to generic-first SOF loading and fetches indexed records on deman
                     material: [],
                     layout: [],
                     pattern: [],
-                    generic: { materialPrefixes: [], variants: [] },
+                    generic: new EveSOFDataGeneric(),
                 },
             }));
             // Reads each record once and answers it after, as the runtime's library does.
@@ -259,7 +262,7 @@ test("default lazy loading runs through the installed combined runtime", async (
     const genericPath = `${basePath}/generic.black`;
     const hullPath = `${basePath}/hulls/ab1_t1.black`;
     const records = new Map([
-        [genericPath, { materialPrefixes: [], variants: [] }],
+        [genericPath, new EveSOFDataGeneric()],
         // A real record, as resMan loads one: the library answers its values.
         [hullPath, Object.assign(new EveSOFDataHull(), {
             name: "ab1_t1",
@@ -422,67 +425,97 @@ function Parameter(name, value)
     return parameter;
 }
 
+// SetData takes built records, as resMan builds them from the SOF files: a hull or decal set holding these values.
+function Hull(values)
+{
+    return Object.assign(new EveSOFDataHull(), values);
+}
+
+function DecalSet(values)
+{
+    return Object.assign(new EveSOFDataHullDecalSet(), values);
+}
+
+// A material record holding these values; its parameters are already built (Parameter).
+function Material(values)
+{
+    return Object.assign(new EveSOFDataMaterial(), values);
+}
+
+// A faction, race or pattern record built from its values, its sets, layers and projections with it.
+function Faction(values)
+{
+    return EveSOFDataFaction.from(values);
+}
+
+function Race(values)
+{
+    return EveSOFDataRace.from(values);
+}
+
+function Pattern(values)
+{
+    return EveSOFDataPattern.from(values);
+}
+
 function CreateData()
 {
     return {
         hull: [
-            {
+            Hull({
                 name: "zz1_t1",
                 buildClass: 0,
                 geometryResFilePath: "res:/zz1_t1.gr2",
                 opaqueAreas: [],
-            },
-            {
+            }),
+            Hull({
                 name: "ab1_t1",
                 buildClass: 0,
                 geometryResFilePath: "res:/ab1_t1.gr2",
                 boundingSphere: [0, 0, 0, 1],
                 opaqueAreas: [],
                 decalSets: [
-                    { visibilityGroup: "primary", items: [] },
-                    { visibilityGroup: "police", items: [] },
+                    DecalSet({ visibilityGroup: "primary", items: [] }),
+                    DecalSet({ visibilityGroup: "police", items: [] }),
                 ],
-            },
+            }),
         ],
-        faction: [{
+        faction: [Faction({
             name: "amarrbase",
             visibilityGroupSet: {
                 visibilityGroups: [ { str: "primary" }, { str: "holiday_19" } ],
             },
-        }],
-        race: [{ name: "amarr" }],
+        })],
+        race: [Race({ name: "amarr" })],
         material: [
-            {
+            Material({
                 name: "gold",
                 parameters: [ Parameter("PaintColor", [1, 2, 3, 4]) ],
-            },
-            {
+            }),
+            Material({
                 name: "silver",
-                parameters: [{ name: "PaintColor", value: [5, 6, 7, 8] }],
-            },
+                parameters: [ Parameter("PaintColor", [5, 6, 7, 8]) ],
+            }),
         ],
         layout: [{ name: "antennae" }],
         pattern: [
-            {
+            Pattern({
                 name: "stripes",
                 layer1: { textureName: "PatternTex" },
                 projections: [{
                     name: "ab1_t1",
                     transformLayer1: { position: [1, 2, 3] },
                 }],
-            },
-            {
+            }),
+            Pattern({
                 name: "alpha",
                 layer1: { textureName: "PatternTex" },
                 projections: [{
                     name: "AB1_T1",
                     transformLayer1: {},
                 }],
-            },
+            }),
         ],
-        generic: {
-            materialPrefixes: [],
-            variants: [],
-        },
+        generic: new EveSOFDataGeneric(),
     };
 }
