@@ -14,8 +14,9 @@ import { patternBlendMode, projectionType } from "./helpers.js";
  * dependency on a SOF runtime and the result is cacheable and diffable.
  *
  * `applicationGroups` is deliberately absent. It is real upstream structure,
- * but a generated skin targets exactly one hull and needs no per-area-type variation,
- * and nothing in the consuming runtime reads the field.
+ * but a generated skin targets exactly one hull and needs no per-area-type variation.
+ * The pattern is emitted with `sof6: false`, so the runtime applies it to the hull
+ * from `projections` (`EveSOFDNA.GetHullPatternApplicationData`).
  */
 export class CjsToolSkinrPattern
 {
