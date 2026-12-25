@@ -4,6 +4,7 @@ import http from "node:http";
 import { ESI_COMPATIBILITY_DATE } from "../auth/CjsToolEsiCompatibilityDate.js";
 import { CjsToolEveSso } from "../auth/CjsToolEveSso.js";
 import { CjsToolBlack } from "../black/CjsToolBlack.js";
+import { CjsToolBlackJsonWorker } from "../black/CjsToolBlackJsonWorker.js";
 import { CjsToolIndexAnswerCatalog, HullTextureResPaths } from "../indexing/CjsToolIndexAnswerCatalog.js";
 import { CjsToolSkin } from "../skin/CjsToolSkin.js";
 import { CjsToolSkinrPattern } from "../skin/CjsToolSkinrPattern.js";
@@ -178,6 +179,9 @@ const CORS_HEADERS = ALLOW_ORIGIN === "none" ? Object.freeze({}) : Object.freeze
 /** Minimal optional HTTP adapter over exact-build tool services. */
 export class CjsToolHttpProxy
 {
+
+    /** The worker that makes `?format=json` bodies off this server's event loop. */
+    #blackJson = new CjsToolBlackJsonWorker();
 
     #answerCatalogs = null;
 
@@ -1161,7 +1165,7 @@ export class CjsToolHttpProxy
 
                 if (format === "json")
                 {
-                    WriteJson(response, 200, ReadFormatJson(targetRoute.path, file.bytes), headers);
+                    WriteJsonBody(response, 200, await ReadFormatJson(this.#blackJson, targetRoute.path, file.bytes), headers);
 
                     return;
                 }
@@ -4934,7 +4938,17 @@ function NormalizeSkinSearchName(value)
         .replace(/\s+/gu, " ");
 }
 
-function ReadFormatJson(path, bytes)
+/**
+ * A Black resource's `?format=json` body, made on the worker so the decode and serialisation of a large file do not
+ * hold this server's event loop.
+ *
+ * @param {CjsToolBlackJsonWorker} worker The proxy's worker.
+ * @param {string} path The resource's logical path.
+ * @param {ArrayBufferView} bytes The resource's bytes.
+ * @returns {Promise<Uint8Array>} The UTF-8 body: a JSON document and a newline.
+ * @throws {Error} 415 for a resource that is not Black, 422 with the reader's message for one it cannot read.
+ */
+async function ReadFormatJson(worker, path, bytes)
 {
     if (!CjsToolBlack.isBlackPath(path))
     {
@@ -4944,19 +4958,17 @@ function ReadFormatJson(path, bytes)
         throw error;
     }
 
-    try
-    {
-        return CjsToolBlack.readJson(bytes);
-    }
-    catch (cause)
+    const answer = await worker.Answer(bytes);
+    if (answer.error !== undefined)
     {
         // The Black reader says what it could not read, such as a class this runtime does not register
         // (`IRootReaderException`, as Carbon's BlackReader throws). That is the file's answer, not a tool fault.
-        const error = new Error(`format=json could not read ${path}: ${cause.message}`, { cause });
+        const error = new Error(`format=json could not read ${path}: ${answer.error}`);
 
         error.statusCode = 422;
         throw error;
     }
+    return answer.body;
 }
 
 function normalizeRouteSegment(value)
@@ -5278,6 +5290,27 @@ function WriteJson(response, statusCode, value, headers = {})
         ...CORS_HEADERS,
         "content-type": "application/json; charset=utf-8",
         "content-length": Buffer.byteLength(body),
+        "cache-control": "no-store",
+        ...headers,
+    });
+    response.end(body);
+}
+
+/**
+ * Writes a JSON body made elsewhere, already UTF-8, with the headers WriteJson gives.
+ *
+ * @param {http.ServerResponse} response The response.
+ * @param {number} statusCode The status.
+ * @param {Uint8Array} body The body.
+ * @param {object} [headers] More headers.
+ * @returns {void}
+ */
+function WriteJsonBody(response, statusCode, body, headers = {})
+{
+    response.writeHead(statusCode, {
+        ...CORS_HEADERS,
+        "content-type": "application/json; charset=utf-8",
+        "content-length": body.byteLength,
         "cache-control": "no-store",
         ...headers,
     });

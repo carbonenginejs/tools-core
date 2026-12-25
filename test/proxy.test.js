@@ -21,6 +21,7 @@ import {
     ESI_COMPATIBILITY_DATE,
 } from "../src/index.js";
 import { assertOkResponse } from "../src/utils.js";
+import { CjsToolBlack } from "../src/black/CjsToolBlack.js";
 
 const FixtureDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1610,10 +1611,25 @@ test("serves a Black resource as parsed JSON through ?format=json", async contex
     assert.equal(json.status, 200);
     assert.equal(json.headers.get("content-type"), "application/json; charset=utf-8");
 
-    const payload = await json.json();
+    // The worker's body is the one the service's own thread made, byte for byte.
+    const body = Buffer.from(await json.arrayBuffer());
+    const expected = Buffer.from(`${JSON.stringify(CjsToolBlack.readJson(hullBytes))}\n`);
+
+    assert.ok(body.equals(expected));
+    assert.equal(Number(json.headers.get("content-length")), expected.byteLength);
+
+    const payload = JSON.parse(body.toString("utf8"));
 
     assert.equal(payload.object._type, "EveSOFDataHull");
     assert.ok(payload.object.locatorSets.some(set => set.name === "damage"));
+
+    // The service's own thread never decodes it: with its reader refusing, the answer is the same.
+    const refusing = context.mock.method(CjsToolBlack, "readJson", () => { throw new Error("read on the service's thread"); });
+    const offThread = await fetch(`${root}/eve/3435006/res/dx9/model/spaceobjectfactory/hulls/ab1_t1.black?format=json`);
+
+    assert.equal(offThread.status, 200);
+    assert.ok(Buffer.from(await offThread.arrayBuffer()).equals(expected));
+    refusing.mock.restore();
 
     const bytes = await fetch(`${root}/eve/3435006/res/dx9/model/spaceobjectfactory/hulls/ab1_t1.black`);
 
