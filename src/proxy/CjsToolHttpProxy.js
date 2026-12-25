@@ -442,19 +442,27 @@ export class CjsToolHttpProxy
     /**
      * Creates, but does not start, a Node HTTP server for this adapter.
      *
-     * Each request goes to `Handle`; a failure becomes an error response.
+     * Each request goes to `Handle`; a failure becomes an error response. The server keeps idle keep-alive
+     * sockets open and leaves closing them to its clients (`keepAliveTimeout` 0).
      *
      * @returns {http.Server} The unstarted server.
      */
     CreateServer()
     {
-        return http.createServer((request, response) =>
+        const server = http.createServer((request, response) =>
         {
             this.Handle(request, response).catch(error =>
             {
                 WriteError(response, error);
             });
         });
+
+        // A loopback service whose event loop blocks on large synchronous answers (a `?format=json` of a big .black
+        // blocks it for seconds): Node's idle timer, 5 s by default, then fires before a request that arrived during
+        // the block is read, and destroying a socket with unread data resets it (ECONNRESET at the client). With no
+        // timer, a pooled socket stays open until its client closes it.
+        server.keepAliveTimeout = 0;
+        return server;
     }
 
     /**
