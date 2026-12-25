@@ -9,7 +9,8 @@
  * layout in the runtime resource layer, and `materialSets` has no client-side origin at all.
  *
  * This list is not the goal. The goal is every table CCP's export publishes -
- * 102 of them - and what is here is the compulsory set plus the dogma family.
+ * 101 of them besides its `_sde` metadata row - and what is here is the compulsory
+ * set plus the dogma family.
  *
  * Find a table's source by enumeration, not by filename: list every file the
  * client ships, subtract the ones already read, and inspect the rest. The
