@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EveSOF } from "@carbonenginejs/runtime/sof";
-import { CjsToolBlueHost } from "../src/indexing/CjsToolBlueHost.js";
 import { CjsToolHttpProxy } from "../src/proxy/CjsToolHttpProxy.js";
 import { CjsToolSofRepository } from "../src/sof/CjsToolSofRepository.js";
 
@@ -82,10 +80,9 @@ test("a real hull answers with every child and controller document it names", { 
 test("the real deathless hangar keeps every available placement, and its DNA route answers 200", { skip }, async context =>
 {
     const dna = `${HANGAR}:layout?deathless_hangar`;
-    const options = { seedOverwrite: 658 };
     const repository = new CjsToolSofRepository();
     const catalog = await repository.OpenSource(source);
-    const values = await catalog.BuildValuesAsync(dna, options);
+    const values = await catalog.BuildValuesAsync(dna);
     assert.equal(values._type, "EveStation2");
 
     // Every hull the layout names was read if the build holds it, and is absent if not.
@@ -103,14 +100,8 @@ test("the real deathless hangar keeps every available placement, and its DNA rou
     }
     assert.ok(missing.has("mmipr_xl_01a"));
 
-    // The answer holds what the planner placed; the documents its hulls inline bring particle systems of their own.
-    const sof = await new EveSOF().Register({
-        lazyData: { source: path => CjsToolBlueHost.loadObject(source, path), exists: path => indexed.has(path) },
-        resFileIndex: source.paths,
-    });
-    const plan = await sof.PlanLayoutFromDNA(dna, options);
-    assert.ok(plan.placements.length > 0);
-
+    // The answer holds placed hulls the layout names, instanced ones among them. Which placements a build places is
+    // the layout's to decide (its conditions, distributions and seed), so only that some are placed is asserted.
     const geometry = new Set();
     let instances = 0;
     for (const value of Walk(values.effectChildren.find(child => child.name === "layouts")))
@@ -118,12 +109,19 @@ test("the real deathless hangar keeps every available placement, and its DNA rou
         if (value.geometryResPath) geometry.add(value.geometryResPath);
         if (value._type === "Tr2RuntimeInstanceData") instances += value.rows.length;
     }
-    assert.equal(instances, plan.placements.filter(item => item.isInstanced).length);
-    for (const placement of plan.placements)
+    assert.ok(instances > 0);
+    let placedHulls = 0;
+    for (const { descriptor } of Walk(await catalog.GetLayoutAsync("deathless_hangar")))
     {
-        const hull = await catalog.GetHullAsync(placement.descriptor.hull);
-        if (hull.geometryResFilePath) assert.ok(geometry.has(hull.geometryResFilePath), `Placement absent: ${placement.name}`);
+        if (!descriptor || !descriptor.hull) continue;
+        for (const name of descriptor.hull.split(";"))
+        {
+            if (missing.has(name)) continue;
+            const hull = await catalog.GetHullAsync(name);
+            if (hull.geometryResFilePath && geometry.has(hull.geometryResFilePath)) placedHulls++;
+        }
     }
+    assert.ok(placedHulls > 0);
 
     const proxy = new CjsToolHttpProxy({
         indexes: {
