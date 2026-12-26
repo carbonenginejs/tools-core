@@ -22,7 +22,7 @@ export class CjsToolBlackJsonWorker
     /**
      * A Black file's `?format=json` body, or the reader's message for a file it cannot read.
      *
-     * @param {ArrayBufferView} bytes The Black file; copied into the worker.
+     * @param {ArrayBuffer} bytes The Black file, as a resource source's fetch gives it; copied into the worker.
      * @returns {Promise<{body: Uint8Array}|{error: string}>} The UTF-8 body (a JSON document and a newline), or the
      *   reader's message.
      * @throws {Error} When the worker fails or exits while the answer is in progress.
@@ -30,14 +30,14 @@ export class CjsToolBlackJsonWorker
     Answer(bytes)
     {
         const id = this.#next++;
-        const copy = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength).slice();
+        const copy = bytes.slice(0);
 
         return new Promise((resolve, reject) =>
         {
             this.#pending.set(id, { resolve, reject });
             const worker = this.#Worker();
             worker.ref();
-            worker.postMessage({ id, bytes: copy }, [ copy.buffer ]);
+            worker.postMessage({ id, bytes: copy }, [ copy ]);
         });
     }
 

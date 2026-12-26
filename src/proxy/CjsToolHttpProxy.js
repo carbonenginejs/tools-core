@@ -4944,7 +4944,7 @@ function NormalizeSkinSearchName(value)
  *
  * @param {CjsToolBlackJsonWorker} worker The proxy's worker.
  * @param {string} path The resource's logical path.
- * @param {ArrayBufferView} bytes The resource's bytes.
+ * @param {ArrayBuffer} bytes The resource's bytes.
  * @returns {Promise<Uint8Array>} The UTF-8 body: a JSON document and a newline.
  * @throws {Error} 415 for a resource that is not Black, 422 with the reader's message for one it cannot read.
  */

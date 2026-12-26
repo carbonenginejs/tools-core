@@ -1588,7 +1588,10 @@ test("serves a Black resource as parsed JSON through ?format=json", async contex
                                 build: "3435006",
                                 logicalPath,
                             },
-                            bytes: logicalPath === hullPath ? hullBytes : new TextEncoder().encode("red-bytes"),
+                            // A source's fetch gives a standalone ArrayBuffer (CjsToolIndexFetchResult.bytes).
+                            bytes: logicalPath === hullPath
+                                ? hullBytes.buffer.slice(hullBytes.byteOffset, hullBytes.byteOffset + hullBytes.byteLength)
+                                : new TextEncoder().encode("red-bytes").buffer,
                         };
                     },
                 };
