@@ -105,7 +105,7 @@ test("opens and reuses one GPU-free exact-build SOF catalog", async () =>
     assert.deepEqual((await first.ListHullPatterns("zz1_t1")), []);
     assert.equal((await first.ListHullPatterns("missing")), null);
     // Detail lookups are answered in lazy mode only (docs/reference/http-routes.md); a full catalog has no SOF library.
-    await assert.rejects(first.GetHull("AB1_T1"), /only in lazy load mode/);
+    await assert.rejects(first.GetHull("AB1_T1"), { message: /only in lazy load mode/, statusCode: 501 });
     await assert.rejects(first.GetMaterial("GOLD"), /only in lazy load mode/);
     assert.equal((await first.GetPatternHull("STRIPES", "AB1_T1")).layerAndProjection.length, 2);
     assert.equal((await first.GetPatternHull("stripes", "missing")), null);

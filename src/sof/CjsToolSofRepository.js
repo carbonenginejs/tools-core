@@ -769,11 +769,18 @@ export class CjsToolSofCatalog
      * @param {string} kind A catalog kind: hull, faction, race, material, layout or pattern.
      * @param {string} name The record's name; case and surrounding spaces are ignored.
      * @returns {Promise<object|null>} The record's values, or null when the build has none by that name.
-     * @throws {Error} In full load mode.
+     * @throws {Error} In full load mode (`statusCode` 501).
      */
     async #GetNamedAsync(kind, name)
     {
-        if (!this.#library) throw new Error(`SOF ${kind} records are answered only in lazy load mode`);
+        if (!this.#library)
+        {
+            const error = new Error(`SOF ${kind} records are answered only in lazy load mode`);
+
+            error.statusCode = 501;
+            throw error;
+        }
+
         if (!await this.#EnsureNamed(kind, name)) return null;
         return this.#library[CATALOGS[kind].fetch](NormalizeCatalogName(name));
     }

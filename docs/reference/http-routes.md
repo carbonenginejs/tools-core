@@ -355,7 +355,7 @@ Collections are sorted unique canonical lowercase names. Detail lookups are
 case-insensitive and return the record's values from the runtime SOF library's
 `Fetch<Kind>`: a detached copy with `_type` on every object and JavaScript member
 keys. tools-core does not define a second catalog shape. They are answered in the
-default lazy mode only; with `--sof-full` they fail. The pattern/hull route returns only that one
+default lazy mode only; with `--sof-full` they answer 501. The pattern/hull route returns only that one
 runtime SOF pattern application. The hull/patterns route returns the sorted
 canonical names of patterns with a runtime SOF application for that hull. In
 lazy mode that one relation requires reading the indexed pattern records; use
