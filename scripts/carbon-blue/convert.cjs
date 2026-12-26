@@ -974,6 +974,10 @@ function parseEnumValues(text)
         if (assigned)
         {
             value = parseEnumNumericValue(assigned);
+            // A member named by an earlier member takes its value: TR2_SFX_COPY = TR2_SFX_ONE_TEXTURE
+            // (ITr2Sprite2dRenderer.h:39).
+            const alias = Number.isInteger(value) ? null : values.find(entry => entry.name === assigned);
+            if (alias) value = alias.value;
             if (Number.isInteger(value))
             {
                 nextValue = value;

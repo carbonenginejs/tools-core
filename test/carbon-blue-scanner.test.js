@@ -54,6 +54,28 @@ test("recovered default config carries the reconstructed families and portable o
     }
 });
 
+test("an enum member named by an earlier member takes its value, and counting goes on from it", () =>
+{
+    // Shaped on ITr2Sprite2dRenderer.h:31-55.
+    const parsed = scanner.__test.parseHeaderFile(`
+        enum Tr2SpriteObjectEffect
+        {
+            TR2_SFX_NO_TEXTURE,
+            TR2_SFX_FILL = TR2_SFX_NO_TEXTURE, // No texture - only vertex colors
+            TR2_SFX_FILL_AA,
+            TR2_SFX_ONE_TEXTURE = 32,
+            TR2_SFX_COPY = TR2_SFX_ONE_TEXTURE,
+            TR2_SFX_DOT,
+            TR2_SFX_TWO_TEXTURES = 64,
+            TR2_SFX_MODULATE = TR2_SFX_TWO_TEXTURES,
+            TR2_SFX_MASK,
+        };
+    `, "ITr2Sprite2dRenderer.h");
+    const values = parsed.enums.find(item => item.name === "Tr2SpriteObjectEffect").values.map(item => `${item.name}=${item.value}`);
+    assert.deepEqual(values, [ "TR2_SFX_NO_TEXTURE=0", "TR2_SFX_FILL=0", "TR2_SFX_FILL_AA=1", "TR2_SFX_ONE_TEXTURE=32",
+        "TR2_SFX_COPY=32", "TR2_SFX_DOT=33", "TR2_SFX_TWO_TEXTURES=64", "TR2_SFX_MODULATE=64", "TR2_SFX_MASK=65" ]);
+});
+
 test("inline methods are declared: a body on its own line, one right after an access specifier, a constructor with an initialiser list", () =>
 {
     // Modeled on IBlueResMan.h:24-35, BlackWriter.h:24, AudManager.h:99 and ITr2DebugRenderer2.h:58-64.
