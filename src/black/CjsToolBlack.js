@@ -1,8 +1,11 @@
 import { CjsBlackFormat } from "@carbonenginejs/runtime/blue/formats/black";
 // Black struct lists take their layouts from the registered runtime classes
 // (Tr2Effect.constParameters and the like), so every class family must be
-// registered before a read; the formats alone register none of them.
+// registered before a read; the formats alone register none of them. The
+// root module leaves out the character layer, whose classes (WodPlaceableRes
+// and the other Incarna resources) shipped files name too.
 import "@carbonenginejs/runtime";
+import "@carbonenginejs/runtime/character";
 import * as utils from "../utils.js";
 
 /** @typedef {import("../indexing/CjsToolIndexSource.js").CjsToolIndexSource} CjsToolIndexSource */
