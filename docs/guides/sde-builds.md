@@ -44,5 +44,5 @@ on NetEase or CCP, so a future `target: "eve"`, `provider: "ccp"` profile uses
 the same path.
 
 Modern FSD/cFSD decoding belongs to
-`@carbonenginejs/runtime/resource/formats/fsd/64`. Tools-core's `./fsd` subpath
+`@carbonenginejs/resources/formats/fsd/64`. Tools-core's `./fsd` subpath
 only provides read-only structural inspection and generator-side research.

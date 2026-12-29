@@ -43,7 +43,7 @@ Options:
 
 ## Texture conversion
 
-DDS payloads are decoded through `@carbonenginejs/runtime/resource`'s software decoder and
+DDS payloads are decoded through the software decoder in `@carbonenginejs/resources` and
 written as 8-bit RGBA PNG. Two-channel BC5 normal maps get their Z channel
 reconstructed, so they read as ordinary normal maps.
 
