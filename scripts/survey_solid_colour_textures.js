@@ -32,10 +32,11 @@
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { ImageIO, HostBitmap, LoadParameters } from "@carbonenginejs/resources/imageio";
+import { CjsImageFormat } from "@carbonenginejs/resources/format";
+import { PixelFormat } from "@carbonenginejs/resources/consts";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
-const RUNTIME_DIST = join(ROOT, "runtime", "npm", "dist");
 
 const args = parseArgs(process.argv.slice(2));
 const prefix = args.prefix ?? "res:/dx9/model/decal/";
@@ -46,9 +47,6 @@ const closeTolerance = Number(args.close ?? 2);
 const limit = args.limit ? Number(args.limit) : Infinity;
 const outDir = resolve(args.out ?? join(ROOT, ".cache", "surveys"));
 
-const { ImageIO, HostBitmap, LoadParameters } = await import(pathToFileURL(join(RUNTIME_DIST, "resource", "imageio", "index.js")));
-const { CjsImageFormat } = await import(pathToFileURL(join(RUNTIME_DIST, "resource", "format", "index.js")));
-const { PixelFormat } = await import(pathToFileURL(join(RUNTIME_DIST, "global", "consts", "renderContext", "index.js")));
 
 const FORMAT_NAMES = new Map(Object.entries(PixelFormat).map(([ name, value ]) => [ value, name ]));
 

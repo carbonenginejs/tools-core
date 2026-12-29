@@ -19,7 +19,7 @@ export class CjsToolShaderBuilderWebgpu extends CjsToolShaderBuilder
         super({
             ...options,
             backend: "webgpu",
-            formatPackage: "@carbonenginejs/runtime/resource/formats/webgpu",
+            formatPackage: "@carbonenginejs/resources/formats/webgpu",
             formatExport: "CjsWebgpuFormat",
         });
     }

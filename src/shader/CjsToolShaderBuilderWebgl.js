@@ -19,7 +19,7 @@ export class CjsToolShaderBuilderWebgl extends CjsToolShaderBuilder
         super({
             ...options,
             backend: "webgl",
-            formatPackage: "@carbonenginejs/runtime/resource/formats/webgl",
+            formatPackage: "@carbonenginejs/resources/formats/webgl",
             formatExport: "CjsWebglFormat",
         });
     }
