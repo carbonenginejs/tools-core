@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { CjsJsonlFormat } from "@carbonenginejs/runtime/resource/formats/jsonl";
+import { CjsJsonlFormat } from "@carbonenginejs/resources/formats/jsonl";
 import { Readable } from "node:stream";
 
 import Database from "better-sqlite3";

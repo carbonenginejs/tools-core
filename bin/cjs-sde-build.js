@@ -41,7 +41,7 @@ import {
     ReadEmbeddedSchemaContainer,
     ReadSchemaBoundContainer,
     ReadStaticContainer,
-} from "@carbonenginejs/runtime/resource/formats/static";
+} from "@carbonenginejs/resources/formats/static";
 
 const HELP = `Usage:
   cjs-sde-build --target <serenity|infinity> [options]

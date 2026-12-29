@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import { CjsDdsFormat } from "@carbonenginejs/runtime/resource/formats/dds";
+import { CjsDdsFormat } from "@carbonenginejs/resources/formats/dds";
 
 export const SOF_BUNDLE_SCHEMA = "carbon.sof-bundle";
 export const SOF_BUNDLE_VERSION = 2;

@@ -4,7 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 
 import unzipper from "unzipper";
-import { CjsJsonlFormat } from "@carbonenginejs/runtime/resource/formats/jsonl";
+import { CjsJsonlFormat } from "@carbonenginejs/resources/formats/jsonl";
 
 import { CjsToolSdeDatabase } from "./CjsToolSdeDatabase.js";
 import * as utils from "../utils.js";

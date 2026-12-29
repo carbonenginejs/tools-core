@@ -5,7 +5,7 @@ import {
 } from "../../indexing/CjsToolIndexTargetProfile.js";
 import { ProjectRecords } from "./projectRecords.js";
 
-/** @typedef {import("@carbonenginejs/runtime/resource/formats/fsd/64").CjsFsd64SchemaReader} CjsFsd64SchemaReader */
+/** @typedef {import("@carbonenginejs/resources/formats/fsd/64").CjsFsd64SchemaReader} CjsFsd64SchemaReader */
 /** @typedef {import("../../utils.js").JsonValue} JsonValue */
 
 /**
