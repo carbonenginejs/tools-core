@@ -35,8 +35,9 @@ import { join, resolve } from "node:path";
 import { ImageIO, HostBitmap, LoadParameters } from "@carbonenginejs/resources/imageio";
 import { CjsImageFormat } from "@carbonenginejs/resources/format";
 import { PixelFormat } from "@carbonenginejs/resources/consts";
+import { resolveCacheRoot } from "../src/cache/resolveCacheRoot.js";
 
-const ROOT = resolve(import.meta.dirname, "..", "..");
+const cacheRoot = resolveCacheRoot();
 
 const args = parseArgs(process.argv.slice(2));
 const prefix = args.prefix ?? "res:/dx9/model/decal/";
@@ -45,7 +46,7 @@ const tolerance = Number(args.tolerance ?? 0);
 // How far a colour may be from a shared file's and still be listed as close.
 const closeTolerance = Number(args.close ?? 2);
 const limit = args.limit ? Number(args.limit) : Infinity;
-const outDir = resolve(args.out ?? join(ROOT, ".cache", "surveys"));
+const outDir = resolve(args.out ?? join(cacheRoot, "surveys"));
 
 
 const FORMAT_NAMES = new Map(Object.entries(PixelFormat).map(([ name, value ]) => [ value, name ]));
@@ -279,7 +280,7 @@ function round(value)
 
 async function latestIndex()
 {
-  const builds = join(ROOT, ".cache", "tool-core", "targets", "eve", "builds");
+  const builds = join(cacheRoot, "targets", "eve", "builds");
   if (!existsSync(builds)) throw new Error("no cached builds; pass --index <resfileindex.txt>");
   const numbers = (await readdir(builds)).filter(name => /^\d+$/.test(name)).sort((a, b) => Number(b) - Number(a));
   for (const build of numbers)

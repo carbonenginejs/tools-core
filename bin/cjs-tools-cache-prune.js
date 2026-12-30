@@ -96,7 +96,10 @@ async function main()
     // the prune root and left the index reading the default one — the keep-set
     // was computed from one cache and applied to another. Content addressing
     // meant the answer was still correct; the downloads went to the wrong place.
-    const index = new CjsToolIndex({ cache: new CjsToolIndexCache({ directory: cache.directory }) });
+    const index = new CjsToolIndex({
+        cache: new CjsToolIndexCache({ directory: cache.directory }),
+        dataDirectory,
+    });
 
     // EVERY target, always. Resource files are content-addressed and shared, so
     // a file Serenity needs may be one Tranquility never mentions - pruning
@@ -113,21 +116,16 @@ async function main()
     }
     const ledger = await readLedger(dataDirectory);
 
-    // The keep-set, asked for rather than assembled here.
-    //
-    // Discovery is handed the *observed* build, not the resolved one:
-    // ResolveTargetBuild already records an observation and applies policy on
-    // its way out, so passing its decided answer back in would apply the policy
-    // a second time. `observedLatest` is what upstream actually reported, which
-    // is the only thing a discovery function should be saying.
+    // The authority owns the observation log and applies policy once. Asking
+    // ResolveTargetBuild here would append the same discovery a second time.
     const authority = await CjsToolBuildAuthority.open({
         dataDirectory,
         discover: async (target) =>
         {
-            const resolved = await index.ResolveTargetBuild(target, "latest");
+            const resolved = await index.ResolveBuild({ target, build: "latest" });
 
             return {
-                build: resolved.observedLatest ?? resolved.build,
+                build: resolved.build,
                 source: resolved.source ?? null,
                 url: resolved.metadataUrl ?? null,
             };
@@ -588,12 +586,13 @@ prints them before it does anything.
   --only-targets      prune against ONLY the named targets (dangerous: any file
                       another target needs but these do not will be removed)
   --cache <dir>       cache root (default: the tool cache)
+  --data <dir>        data root for policy, observations and the build ledger
   --apply             actually remove; without it, reports only
 
 To keep a specific build, pin it in build-policy.json in the data root. That is
 a decision with a reason and a date attached, which a --build flag never was.
 
-Builds seen are recorded in ${LEDGER_NAME} at the cache root before anything is
+Builds seen are recorded in ${LEDGER_NAME} at the data root before anything is
 removed, so a pruned build can be fetched again.
 `);
 }

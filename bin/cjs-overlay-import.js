@@ -55,7 +55,7 @@ Options:
   --source-url <url>  Where these payloads can be re-fetched from. Record it:
                       an overlay without one cannot be rebuilt or verified.
   --source-build <b>  The build the payloads came from, if known
-  --data <path>       Persistent local overlay root (default: ./data.local)
+  --data <path>       Persistent overlay root (default: CJS_TOOL_DATA or package data.local)
   --revise            Record a new revision of an overlay of this name, or
                       nothing at all if the files have not changed
   --replace           Replace an overlay of this name if one exists
@@ -103,11 +103,7 @@ async function Main(argv)
         return;
     }
 
-    // Takes the data root directly, not an options bag: overlays are persistent
-    // local data, not cache, and live under `data.local/games/<target>/overlays`.
-    const store = options.data
-        ? new CjsToolIndexOverlayStore(options.data)
-        : new CjsToolIndexOverlayStore();
+    const store = new CjsToolIndexOverlayStore(options.data);
 
     const request = {
         target: options.target,

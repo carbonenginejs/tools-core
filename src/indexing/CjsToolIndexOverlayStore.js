@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CjsToolPayloadCheck } from "../cache/CjsToolPayloadCheck.js";
+import { resolveDataRoot } from "../cache/resolveDataRoot.js";
 
 import { resFileAddress } from "@carbonenginejs/runtime/utils/resfile";
 
@@ -104,12 +105,12 @@ export class CjsToolIndexOverlayStore
      * Overlays live under `<directory>/games/<target>/overlays/<name>`; the
      * shared content-addressed payload store is `<directory>/ResFiles`.
      *
-     * @param {string} [directory=path.resolve(process.cwd(), "data.local")] Data
-     *   root.
+     * @param {string} [directory] Explicit data root. Defaults to CJS_TOOL_DATA
+     *   or the package's data.local directory.
      */
-    constructor(directory = path.resolve(process.cwd(), "data.local"))
+    constructor(directory)
     {
-        this.directory = path.resolve(directory);
+        this.directory = resolveDataRoot(directory);
         this.payloadStore = path.join(this.directory, PayloadStoreDirectory);
         Object.freeze(this);
     }

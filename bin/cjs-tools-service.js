@@ -87,6 +87,7 @@ async function main()
         || args.noSdeAutoPrepare !== true;
     const indexes = new CjsToolIndex({
         cache: new CjsToolIndexCache({ directory: cacheDirectory }),
+        dataDirectory,
         overlays: new CjsToolIndexOverlayStore(dataDirectory),
         requestTimeoutMs: Number(
             args.requestTimeoutMs
@@ -104,6 +105,7 @@ async function main()
     const sde = new CjsToolSdeRepository({
         memory,
         cache: toolCache,
+        dataDirectory,
         autoPrepare: args.noSdeAutoPrepare !== true,
     });
     const musicLibraryPath = args.musicLibrary
@@ -253,8 +255,7 @@ async function main()
  * it. When the gate lifts, unsetting CJS_ESI_CLIENT_ID turns this off with no
  * other change.
  *
- * The refresh token lands in the cache directory, which is gitignored and
- * already where this service keeps per-install state.
+ * The refresh token lives under auth in the durable data directory.
  */
 /**
  * The harvested SKINR store, or null when nothing has been harvested.
@@ -349,7 +350,7 @@ Options:
   --host <address>          Loopback address: 127.0.0.1 or ::1
   --port <number>           Loopback port; default 5510, zero selects any free port
   --cache <path>            Shared tools cache root
-  --data <path>             Persistent local overlay root
+  --data <path>             Durable root for overlays, builds, auth and SKINR
   --prefetch [profiles]     Prepare profiles before listening; default: audio
   --env <path>              Env file to load; default .env in the working directory
   --prefetch-concurrency <number>

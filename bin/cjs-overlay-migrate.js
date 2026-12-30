@@ -71,7 +71,7 @@ async function Main(argv)
         return;
     }
 
-    const dataRoot = options.data ?? resolveDataRoot();
+    const dataRoot = resolveDataRoot(options.data);
     const store = new CjsToolIndexOverlayStore(dataRoot);
     const overlays = await FindOverlays(dataRoot, options);
 

@@ -56,7 +56,7 @@ async function Main(argv)
     if (!options.target) throw new Error("--target is required");
 
     // Run from a sibling checkout, so the default is the parent's cache.
-    const cacheRoot = resolveCacheRoot(options.cache, { cwd: path.resolve(process.cwd(), "..") });
+    const cacheRoot = resolveCacheRoot(options.cache);
     const target = await OpenTarget(cacheRoot, options.target, options.build);
     const reference = options.reference === "none"
         ? null

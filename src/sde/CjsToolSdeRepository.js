@@ -33,6 +33,8 @@ export class CjsToolSdeRepository
 
     #cache = null;
 
+    #dataDirectory = null;
+
     #open = null;
 
     #memory = null;
@@ -49,6 +51,7 @@ export class CjsToolSdeRepository
      * @param {CjsToolSdeArchive} [options.archive] The Tranquility archive; a new
      *   one when absent.
      * @param {CjsToolCache} [options.cache] Where databases live; a new one when absent.
+     * @param {string} [options.dataDirectory] Durable root for SDE build observations.
      * @param {CjsToolTargetRegistry} [options.targets] The targets; a new registry
      *   when absent.
      * @param {CjsToolBuildCache|null} [options.memory=null] Service cache policy for
@@ -66,6 +69,7 @@ export class CjsToolSdeRepository
     {
         this.#archive = options.archive ?? new CjsToolSdeArchive();
         this.#cache = options.cache ?? new CjsToolCache();
+        this.#dataDirectory = resolveDataRoot(options.dataDirectory);
         this.#targets = options.targets ?? new CjsToolTargetRegistry();
         this.#memory = options.memory ?? null;
         this.#open = this.#memory ? this.#memory.CreateMap("sde.sources",
@@ -169,7 +173,7 @@ export class CjsToolSdeRepository
         // a resolution that already succeeded.
         try
         {
-            const observations = await CjsToolBuildObservations.read(resolveDataRoot());
+            const observations = await CjsToolBuildObservations.read(this.#dataDirectory);
 
             await observations.Record({
                 target: target.id,

@@ -112,17 +112,12 @@ if (process.argv.includes("--help") || process.argv.includes("-h"))
 
 const options = ParseArguments(process.argv.slice(2));
 
-// The resource cache is cwd-relative by default, so a tool run from anywhere
-// but the cache's own directory silently re-downloads everything - the
-// localisation tables alone are 40-75 MB each. Naming it explicitly is the
-// difference between a warm build and a cold one.
-const cacheDirectory = options.cache ?? process.env.CJS_TOOL_CACHE ?? null;
 // The default request timeout is 30s, which a localisation pickle does not
 // reliably finish inside: they are 8 MB stored, from a Chinese CDN, and a
 // timeout here fails the whole build after the download has mostly happened.
 const index = new CjsToolIndex({
     requestTimeoutMs: Number(options.timeout),
-    ...(cacheDirectory ? { cache: new CjsToolIndexCache({ directory: cacheDirectory }) } : {})
+    cache: new CjsToolIndexCache({ directory: options.cache }),
 });
 const source = await index.OpenTarget(options.target, options.build);
 const resolved = await index.ResolveTargetBuild(options.target, options.build);

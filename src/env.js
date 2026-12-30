@@ -1,11 +1,7 @@
 /**
  * Local configuration, loaded from `.env` by every tool that starts up.
  *
- * The service already did this for its EVE SSO settings; nothing else did, so a
- * setting a user wrote once applied to one binary. Anything a user
- * configures per machine belongs here — most importantly the cache root, which
- * otherwise defaults to a path derived from the working directory and follows
- * the shell around.
+ * Tools share configuration for the cache and durable data directories.
  *
  * ## Two files, deliberately
  *

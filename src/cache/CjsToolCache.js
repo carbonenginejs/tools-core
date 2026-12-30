@@ -22,16 +22,10 @@ export class CjsToolCache
 {
 
     /**
-     * Creates a cache at the resolved root: explicit, then `CJS_TOOL_CACHE`,
-     * then `.cache/tool-core` under the working directory.
-     *
-     * The default is resolved rather than defaulted in the parameter, because
-     * an argument default is evaluated per construction site and this one was
-     * copied into three bins besides — so setting the variable moved the cache
-     * for none of them.
+     * Creates a cache at the root selected by `resolveCacheRoot`.
      *
      * @param {string} [directory] Explicit cache root; when omitted the root
-     *   comes from `CJS_TOOL_CACHE` or the working-directory default.
+     *   comes from `CJS_TOOL_CACHE` or the package-relative default.
      */
     constructor(directory)
     {

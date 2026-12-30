@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { resolveCacheRoot } from "../src/cache/resolveCacheRoot.js";
 import { CjsToolSdeDatabase } from "../src/sde/index.js";
 import { CjsToolDogma } from "../src/dogma/CjsToolDogma.js";
 import { CjsToolIndustry } from "../src/industry/CjsToolIndustry.js";
@@ -23,9 +24,7 @@ import { CjsToolLocalisation } from "../src/localisation/CjsToolLocalisation.js"
  * to stay offline.
  */
 
-const CACHE_ROOT = process.env.CJS_TOOL_CACHE
-    ? path.join(process.env.CJS_TOOL_CACHE, "tool-core")
-    : path.resolve(process.cwd(), "..", ".cache", "tool-core");
+const CACHE_ROOT = resolveCacheRoot();
 
 const TARGETS = Object.freeze([ "eve", "serenity", "infinity" ]);
 

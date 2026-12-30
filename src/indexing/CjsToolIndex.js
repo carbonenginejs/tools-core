@@ -44,6 +44,8 @@ export class CjsToolIndex
 
     #cache = null;
 
+    #dataDirectory = null;
+
     #indexes = null;
 
     #generated = null;
@@ -76,6 +78,7 @@ export class CjsToolIndex
      *   function for every request.
      * @param {CjsToolIndexCache|null} [options.cache=new CjsToolIndexCache()]
      *   Shared cache; null disables caching and generated indexes.
+     * @param {string} [options.dataDirectory] Durable root for build observations and policy.
      * @param {CjsToolIndexOverlayStore|null} [options.overlays=null] Persistent
      *   overlay store.
      * @param {number} [options.requestTimeoutMs=30000] Request timeout.
@@ -93,6 +96,7 @@ export class CjsToolIndex
         targets = new CjsToolTargetRegistry(),
         fetch = fetchWithUserAgent,
         cache = new CjsToolIndexCache(),
+        dataDirectory,
         overlays = null,
         requestTimeoutMs = 30000,
         maxMetadataBytes = 64 * 1024,
@@ -131,6 +135,7 @@ export class CjsToolIndex
 
         this.#fetch = fetch;
         this.#cache = cache;
+        this.#dataDirectory = resolveDataRoot(dataDirectory);
         this.#profiles = profiles;
         this.#targets = targets;
         this.#overlays = overlays;
@@ -358,7 +363,7 @@ export class CjsToolIndex
         // resolution that has already succeeded.
         try
         {
-            const observations = await CjsToolBuildObservations.read(resolveDataRoot());
+            const observations = await CjsToolBuildObservations.read(this.#dataDirectory);
 
             await observations.Record({
                 target: target.id,
@@ -402,7 +407,7 @@ export class CjsToolIndex
      */
     async #GetPolicy()
     {
-        this.#policy ??= CjsToolBuildPolicy.read(resolveDataRoot());
+        this.#policy ??= CjsToolBuildPolicy.read(this.#dataDirectory);
 
         return this.#policy;
     }

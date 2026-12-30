@@ -1,3 +1,5 @@
+import "../test-support/isolated-roots.js";
+
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";

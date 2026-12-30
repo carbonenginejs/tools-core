@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { resolveCacheRoot } from "../src/cache/resolveCacheRoot.js";
 import { CjsToolSdeDatabase } from "../src/sde/index.js";
 import { CjsToolFitting } from "../src/fitting/CjsToolFitting.js";
 
@@ -17,9 +18,7 @@ import { CjsToolFitting } from "../src/fitting/CjsToolFitting.js";
  * network in it and the baseline suite stays offline.
  */
 
-const CACHE_ROOT = process.env.CJS_TOOL_CACHE
-    ? path.join(process.env.CJS_TOOL_CACHE, "tool-core")
-    : path.resolve(process.cwd(), "..", ".cache", "tool-core");
+const CACHE_ROOT = resolveCacheRoot();
 
 /**
  * Real types, chosen so each slot and category is covered once.
