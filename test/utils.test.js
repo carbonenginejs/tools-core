@@ -8,6 +8,7 @@ import {
     normalizeExactBuildNumber,
     optionalString,
     requireObject,
+    toArrayBuffer,
 } from "../src/utils.js";
 import * as publicTools from "../src/index.js";
 
@@ -65,4 +66,32 @@ test("polls latest-build metadata only around the daily publish window", () =>
         getEveLatestBuildCacheTTL(Date.parse("2026-07-20T12:00:00Z")),
         12 * 60 * 60 * 1000,
     );
+});
+
+test("toArrayBuffer copies only the visible bytes without Node globals", () =>
+{
+    const input = Uint8Array.of(0, 1, 2, 3);
+    const view = input.subarray(1, 3);
+    const bytes = Buffer.from(input);
+    const expected = Uint8Array.of(1, 2);
+
+    const saved = globalThis.Buffer;
+    let copy;
+    try
+    {
+        globalThis.Buffer = undefined;
+        copy = toArrayBuffer(view);
+    }
+    finally
+    {
+        globalThis.Buffer = saved;
+    }
+
+    const full = toArrayBuffer(input.buffer);
+    const window = toArrayBuffer(bytes.subarray(1, 3));
+    input.fill(9);
+    bytes.fill(9);
+    assert.deepEqual(new Uint8Array(copy), expected);
+    assert.deepEqual(new Uint8Array(window), expected);
+    assert.deepEqual(new Uint8Array(full), Uint8Array.of(0, 1, 2, 3));
 });

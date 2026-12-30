@@ -159,9 +159,8 @@ export function assertOkResponse(response, url)
  */
 export function toArrayBuffer(bytes)
 {
-    const buffer = Buffer.from(bytes);
-
-    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+    if (bytes instanceof ArrayBuffer) return bytes.slice(0);
+    return new Uint8Array(bytes).buffer;
 }
 
 /**
