@@ -159,7 +159,6 @@ export function assertOkResponse(response, url)
  */
 export function toArrayBuffer(bytes)
 {
-    if (bytes instanceof ArrayBuffer) return bytes.slice(0);
     return new Uint8Array(bytes).buffer;
 }
 

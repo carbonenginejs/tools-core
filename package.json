@@ -90,7 +90,7 @@
   "dependencies": {
     "@carbonenginejs/math": "^0.2.0-alpha.0",
     "@carbonenginejs/resources": "^0.3.0-alpha.0",
-    "@carbonenginejs/runtime": "^0.2.0-alpha.0",
+    "@carbonenginejs/runtime": "^0.3.0-alpha.0",
     "better-sqlite3": "^11.10.0",
     "unzipper": "^0.12.5"
   },

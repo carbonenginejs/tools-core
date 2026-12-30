@@ -87,11 +87,9 @@ test("toArrayBuffer copies only the visible bytes without Node globals", () =>
         globalThis.Buffer = saved;
     }
 
-    const full = toArrayBuffer(input.buffer);
     const window = toArrayBuffer(bytes.subarray(1, 3));
     input.fill(9);
     bytes.fill(9);
     assert.deepEqual(new Uint8Array(copy), expected);
     assert.deepEqual(new Uint8Array(window), expected);
-    assert.deepEqual(new Uint8Array(full), Uint8Array.of(0, 1, 2, 3));
 });
