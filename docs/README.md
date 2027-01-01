@@ -1,12 +1,12 @@
 # Tools-core documentation
 
-> **Upcoming deprecation.** tools-core is being replaced by new, separate tools packages and receives no new
-> features.
-
 Status: Evolving  
 Scope: `@carbonenginejs/tools-core`  
 Audience: Users, integrators, contributors, and maintainers  
 Summary: Entry point for the Node toolchain, generated-library, and local-service documentation.
+
+> **Upcoming deprecation.** tools-core is being replaced by new, separate tools packages and receives no new
+> features.
 
 > **This tree is the package's PUBLIC documentation. It ships inside the npm
 > artifact**, so it carries nothing private — no machine paths, no credentials,
