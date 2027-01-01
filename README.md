@@ -1,5 +1,8 @@
 # @carbonenginejs/tools-core
 
+> **Upcoming deprecation.** tools-core is being replaced by new, separate tools packages. It receives no new
+> features; existing releases keep working until the replacement is published.
+
 Node.js tooling for exact-build acquisition, shared caches, deterministic
 libraries, and local services.
 

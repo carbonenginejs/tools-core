@@ -1,5 +1,8 @@
 # Tools-core documentation
 
+> **Upcoming deprecation.** tools-core is being replaced by new, separate tools packages and receives no new
+> features.
+
 Status: Evolving  
 Scope: `@carbonenginejs/tools-core`  
 Audience: Users, integrators, contributors, and maintainers  
